@@ -139,7 +139,6 @@
     .img-block img { max-width: 100%; border-radius: 6px; display: block; }
     .status { font-size: 0.8rem; color: #475569; margin-top: 0.25rem; }
 
-    /* Mobile-first responsive layout */
     @media (max-width: 768px) {
       .workspace {
         flex-direction: column-reverse;
@@ -179,7 +178,7 @@
       <button class="desktop-only" onclick="setView('desktop')">Desktop</button>
       <button class="desktop-only" onclick="setView('mobile')">Mobile</button>
       <button onclick="exportHTML()">Export</button>
-      <button onclick="publishToGitHub()" class="primary">Publish to Site</button>
+      <button onclick="publishToSite()" class="primary">Publish to Site</button>
     </div>
   </header>
 
@@ -199,7 +198,7 @@
       <input type="text" id="slugInput" placeholder="URL slug (e.g. my-post)" />
 
       <h3>Publish Settings</h3>
-      <input type="password" id="tokenInput" placeholder="GitHub Token (repo scope)" />
+      <input type="password" id="passwordInput" placeholder="Publish password" />
       <div class="status" id="statusMsg">Saved locally in browser.</div>
     </aside>
 
@@ -209,13 +208,10 @@
   </div>
 
   <script>
-    const OWNER = "37xt96-bot";
-    const REPO = "article-studio";
     const STORAGE_KEY = "article_studio_draft";
-
     const defaultBlocks = [
       { type: "h1", content: "My New Article" },
-      { type: "p", content: "Click any text to edit it directly. Tap Publish to Site to save it to GitHub & Cloudflare." }
+      { type: "p", content: "Click any text to edit it directly. Enter your publish password and tap Publish to Site." }
     ];
 
     let blocks = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultBlocks;
@@ -315,17 +311,13 @@
       a.click();
     }
 
-    function toBase64(str) {
-      return btoa(unescape(encodeURIComponent(str)));
-    }
-
-    async function publishToGitHub() {
-      const token = document.getElementById("tokenInput").value.trim();
+    async function publishToSite() {
+      const password = document.getElementById("passwordInput").value.trim();
       const slugInput = document.getElementById("slugInput").value.trim();
       const status = document.getElementById("statusMsg");
 
-      if (!token) {
-        status.textContent = "Please paste your GitHub Token first.";
+      if (!password) {
+        status.textContent = "Please enter your publish password first.";
         return;
       }
 
@@ -337,49 +329,19 @@
       const date = new Date().toISOString().slice(0, 10);
 
       status.textContent = "Publishing...";
-      const headers = {
-        "Authorization": `Bearer ${token}`,
-        "Accept": "application/vnd.github+json",
-        "Content-Type": "application/json"
-      };
 
       try {
-        const articlePath = `articles/${slug}.json`;
-        const articleGet = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${articlePath}`, { headers });
-        const articleSha = articleGet.ok ? (await articleGet.json()).sha : undefined;
-        await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${articlePath}`, {
-          method: "PUT",
-          headers,
-          body: JSON.stringify({
-            message: `Publish article: ${title}`,
-            content: toBase64(JSON.stringify({ title, date, summary, blocks }, null, 2)),
-            sha: articleSha
-          })
+        const res = await fetch("/api/publish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password, slug, title, date, summary, blocks })
         });
-
-        const indexPath = "articles/index.json";
-        const indexGet = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${indexPath}`, { headers });
-        let indexList = [];
-        let indexSha;
-        if (indexGet.ok) {
-          const indexJson = await indexGet.json();
-          indexSha = indexJson.sha;
-          indexList = JSON.parse(decodeURIComponent(escape(atob(indexJson.content))));
+        const data = await res.json();
+        if (!res.ok) {
+          status.textContent = "Publish failed: " + (data.error || res.statusText);
+          return;
         }
-        indexList = indexList.filter(item => item.slug !== slug);
-        indexList.unshift({ slug, title, date, summary });
-
-        await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${indexPath}`, {
-          method: "PUT",
-          headers,
-          body: JSON.stringify({
-            message: `Update articles index for: ${title}`,
-            content: toBase64(JSON.stringify(indexList, null, 2)),
-            sha: indexSha
-          })
-        });
-
-        status.textContent = "Published! Cloudflare will update your site shortly.";
+        status.textContent = "Published! Cloudflare will update your site in ~30 seconds.";
       } catch (e) {
         status.textContent = "Publish failed: " + e.message;
       }
