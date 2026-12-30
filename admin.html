@@ -166,7 +166,6 @@
       display: flex;
       justify-content: center;
       align-items: flex-start;
-      gap: 1.5rem;
     }
     .canvas {
       background: #ffffff;
@@ -180,31 +179,12 @@
     }
     .canvas.mobile { max-width: 390px; padding: 1.25rem; }
 
-    /* Live Preview Panel (matches index.html reader view) */
+    /* Full-Screen Preview-Only Mode (matches index.html reader view) */
     .preview-panel {
       display: none;
       width: 100%;
       max-width: 720px;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 1rem;
-      position: sticky;
-      top: 4.5rem;
-      max-height: calc(100vh - 6rem);
-      overflow-y: auto;
-    }
-    .preview-panel.open { display: block; }
-    .preview-badge {
-      font-size: 0.7rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #2563eb;
-      margin-bottom: 0.75rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      margin: 0 auto;
     }
     .preview-card {
       background: #ffffff;
@@ -229,9 +209,12 @@
     .preview-card img { max-width: 100%; border-radius: 6px; margin: 1rem 0; display: block; }
     .preview-card hr { border: none; border-top: 1px solid #e2e8f0; margin: 1.5rem 0; }
 
-    /* Split layout when preview is open */
-    main.split .canvas { flex: 1; max-width: none; }
-    main.split .preview-panel { flex: 1; max-width: none; }
+    /* Hide editor & sidebar completely when in Preview-Only mode */
+    body.preview-only { background: #f8fafc; }
+    body.preview-only aside { display: none; }
+    body.preview-only .canvas { display: none; }
+    body.preview-only .preview-panel { display: block; }
+    body.preview-only main { padding: 2rem 1rem; }
 
     .block {
       position: relative;
@@ -270,10 +253,6 @@
     .img-block img { max-width: 100%; border-radius: 6px; display: block; }
     .status { font-size: 0.8rem; color: #475569; margin-top: 0.25rem; }
 
-    @media (max-width: 1024px) {
-      main.split { flex-direction: column; }
-      .preview-panel { position: static; max-height: none; }
-    }
     @media (max-width: 768px) {
       .workspace { flex-direction: column-reverse; }
       aside { width: 100%; border-right: none; border-top: 1px solid #e2e8f0; }
@@ -340,9 +319,6 @@
         <div class="canvas" id="canvas"></div>
 
         <section class="preview-panel" id="previewPanel">
-          <div class="preview-badge">
-            <span>Live Preview (Customer View)</span>
-          </div>
           <div class="preview-card" id="previewCard"></div>
         </section>
       </main>
@@ -442,17 +418,15 @@
 
     function togglePreview() {
       isPreviewOpen = !isPreviewOpen;
-      const panel = document.getElementById("previewPanel");
-      const mainArea = document.getElementById("mainArea");
       const btn = document.getElementById("previewBtn");
 
-      panel.classList.toggle("open", isPreviewOpen);
-      mainArea.classList.toggle("split", isPreviewOpen);
+      document.body.classList.toggle("preview-only", isPreviewOpen);
       btn.classList.toggle("active", isPreviewOpen);
-      btn.textContent = isPreviewOpen ? "Hide Preview" : "Preview";
+      btn.textContent = isPreviewOpen ? "← Back to Editor" : "Preview";
 
       if (isPreviewOpen) {
         renderPreview();
+        window.scrollTo({ top: 0 });
       }
     }
 
