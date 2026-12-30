@@ -1,5 +1,11 @@
 [
   {
+    "slug": "article-details",
+    "title": "My New Article",
+    "date": "2026-12-30",
+    "summary": ""
+  },
+  {
     "slug": "my-new-article",
     "title": "My New Article",
     "date": "2026-12-30",
