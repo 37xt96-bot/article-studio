@@ -17,8 +17,16 @@ export async function onRequestPost(context) {
 
     if (!password || password !== env.PUBLISH_PASSWORD) {
       return new Response(
-        JSON.stringify({ error: "Incorrect publish password." }),
+        JSON.stringify({ error: "Incorrect password." }),
         { status: 401, headers: jsonHeaders }
+      );
+    }
+
+    // Handle LOGIN verification
+    if (action === "login") {
+      return new Response(
+        JSON.stringify({ success: true }),
+        { status: 200, headers: jsonHeaders }
       );
     }
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Article Studio — Interactive Editor</title>
+  <title>Article Studio — Admin</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -15,6 +15,51 @@
       flex-direction: column;
       min-height: 100vh;
     }
+    /* Login Screen */
+    #loginScreen {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 1rem;
+    }
+    .login-card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 380px;
+      padding: 2rem;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      text-align: center;
+    }
+    .login-card h1 { margin: 0 0 0.5rem 0; font-size: 1.4rem; color: #0f172a; }
+    .login-card p { margin: 0 0 1.25rem 0; font-size: 0.9rem; color: #64748b; }
+    .login-card input {
+      width: 100%;
+      padding: 0.65rem 0.75rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      margin-bottom: 0.75rem;
+    }
+    .login-card button {
+      width: 100%;
+      padding: 0.65rem;
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .login-card button:hover { background: #1d4ed8; }
+    .login-error { color: #dc2626; font-size: 0.85rem; margin-top: 0.75rem; min-height: 1.2em; }
+    .back-link { display: inline-block; margin-top: 1rem; font-size: 0.85rem; color: #64748b; text-decoration: none; }
+    .back-link:hover { color: #2563eb; }
+
+    /* Editor Workspace */
+    #editorApp { display: none; flex-direction: column; min-height: 100vh; }
     header {
       background: #ffffff;
       border-bottom: 1px solid #e2e8f0;
@@ -54,12 +99,10 @@
       width: 100%;
       margin-top: 0.25rem;
     }
-    button.danger:hover {
-      background: #fef2f2;
-    }
+    button.danger:hover { background: #fef2f2; }
     .workspace { display: flex; flex: 1; }
     aside {
-      width: 240px;
+      width: 260px;
       background: #ffffff;
       border-right: 1px solid #e2e8f0;
       padding: 1rem;
@@ -69,25 +112,48 @@
       overflow-y: auto;
     }
     aside h3 {
-      margin: 0.5rem 0 0.25rem 0;
+      margin: 0.6rem 0 0.25rem 0;
       font-size: 0.75rem;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: #64748b;
     }
-    .block-grid {
-      display: flex;
-      flex-direction: column;
-      gap: 0.4rem;
-    }
+    .block-grid { display: flex; flex-direction: column; gap: 0.4rem; }
     .add-btn { text-align: left; width: 100%; }
-    input[type="text"], input[type="password"] {
+    input[type="text"] {
       width: 100%;
       padding: 0.55rem 0.65rem;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       font-size: 0.9rem;
     }
+    .article-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+    .article-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.4rem 0.5rem;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      background: #f8fafc;
+      gap: 0.4rem;
+    }
+    .article-item-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      cursor: pointer;
+      color: #2563eb;
+    }
+    .article-item-title:hover { text-decoration: underline; }
     main {
       flex: 1;
       padding: 1.5rem;
@@ -126,14 +192,8 @@
       transition: opacity 0.15s ease;
     }
     .block:hover .block-controls,
-    .block:focus-within .block-controls {
-      opacity: 1;
-    }
-    .block-controls button {
-      padding: 3px 8px;
-      font-size: 0.75rem;
-      background: #ffffff;
-    }
+    .block:focus-within .block-controls { opacity: 1; }
+    .block-controls button { padding: 3px 8px; font-size: 0.75rem; background: #ffffff; }
     [contenteditable="true"] { outline: none; min-height: 1.5em; word-break: break-word; }
     h1[contenteditable] { font-size: 1.8rem; margin: 0; line-height: 1.25; }
     h2[contenteditable] { font-size: 1.3rem; margin: 0; line-height: 1.35; }
@@ -150,82 +210,131 @@
     .status { font-size: 0.8rem; color: #475569; margin-top: 0.25rem; }
 
     @media (max-width: 768px) {
-      .workspace {
-        flex-direction: column-reverse;
-      }
-      aside {
-        width: 100%;
-        border-right: none;
-        border-top: 1px solid #e2e8f0;
-        padding: 1rem;
-      }
-      .block-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 0.5rem;
-      }
+      .workspace { flex-direction: column-reverse; }
+      aside { width: 100%; border-right: none; border-top: 1px solid #e2e8f0; }
+      .block-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
       .add-btn { text-align: center; }
-      main {
-        padding: 0.75rem;
-      }
-      .canvas {
-        padding: 1.25rem;
-        min-height: 300px;
-      }
-      .block-controls {
-        opacity: 0.85;
-      }
-      .desktop-only {
-        display: none;
-      }
+      main { padding: 0.75rem; }
+      .canvas { padding: 1.25rem; min-height: 300px; }
+      .block-controls { opacity: 0.85; }
+      .desktop-only { display: none; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <a class="brand" href="index.html">← Article Studio</a>
-    <div class="toolbar-actions">
-      <button class="desktop-only" onclick="setView('desktop')">Desktop</button>
-      <button class="desktop-only" onclick="setView('mobile')">Mobile</button>
-      <button onclick="exportHTML()">Export</button>
-      <button onclick="publishToSite()" class="primary">Publish to Site</button>
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen">
+    <div class="login-card">
+      <h1>Admin Login</h1>
+      <p>Enter your password to write, edit, or delete articles.</p>
+      <input type="password" id="loginPassword" placeholder="Password" onkeydown="if(event.key==='Enter') handleLogin()" />
+      <button onclick="handleLogin()">Log In</button>
+      <div class="login-error" id="loginError"></div>
+      <a class="back-link" href="index.html">← Back to Article Studio</a>
     </div>
-  </header>
+  </div>
 
-  <div class="workspace">
-    <aside>
-      <h3>Add Block</h3>
-      <div class="block-grid">
-        <button class="add-btn" onclick="addBlock('h1')">+ Title (H1)</button>
-        <button class="add-btn" onclick="addBlock('h2')">+ Heading (H2)</button>
-        <button class="add-btn" onclick="addBlock('p')">+ Paragraph</button>
-        <button class="add-btn" onclick="addBlock('quote')">+ Quote</button>
-        <button class="add-btn" onclick="addBlock('image')">+ Image URL</button>
-        <button class="add-btn" onclick="addBlock('divider')">+ Divider</button>
+  <!-- EDITOR APP (Shown only after login) -->
+  <div id="editorApp">
+    <header>
+      <a class="brand" href="index.html">← Article Studio</a>
+      <div class="toolbar-actions">
+        <button class="desktop-only" onclick="setView('desktop')">Desktop</button>
+        <button class="desktop-only" onclick="setView('mobile')">Mobile</button>
+        <button onclick="newArticle()">+ New</button>
+        <button onclick="publishToSite()" class="primary">Publish to Site</button>
+        <button onclick="logout()">Log Out</button>
       </div>
+    </header>
 
-      <h3>Article Details</h3>
-      <input type="text" id="slugInput" placeholder="URL slug (e.g. my-post)" />
+    <div class="workspace">
+      <aside>
+        <h3>Add Block</h3>
+        <div class="block-grid">
+          <button class="add-btn" onclick="addBlock('h1')">+ Title (H1)</button>
+          <button class="add-btn" onclick="addBlock('h2')">+ Heading (H2)</button>
+          <button class="add-btn" onclick="addBlock('p')">+ Paragraph</button>
+          <button class="add-btn" onclick="addBlock('quote')">+ Quote</button>
+          <button class="add-btn" onclick="addBlock('image')">+ Image URL</button>
+          <button class="add-btn" onclick="addBlock('divider')">+ Divider</button>
+        </div>
 
-      <h3>Publish Settings</h3>
-      <input type="password" id="passwordInput" placeholder="Publish password" />
-      <button class="danger" onclick="deleteArticle()">Delete This Article</button>
-      <div class="status" id="statusMsg">Saved locally in browser.</div>
-    </aside>
+        <h3>Article Details</h3>
+        <input type="text" id="slugInput" placeholder="URL slug (e.g. my-post)" />
+        <button class="danger" onclick="deleteArticle()">Delete This Article</button>
+        <div class="status" id="statusMsg">Logged in as Admin.</div>
 
-    <main>
-      <div class="canvas" id="canvas"></div>
-    </main>
+        <h3>Manage Articles</h3>
+        <div class="article-list" id="articleList">
+          <div style="font-size:0.8rem; color:#64748b;">Loading...</div>
+        </div>
+      </aside>
+
+      <main>
+        <div class="canvas" id="canvas"></div>
+      </main>
+    </div>
   </div>
 
   <script>
     const STORAGE_KEY = "article_studio_draft";
+    const AUTH_KEY = "article_studio_admin_pw";
+
     const defaultBlocks = [
       { type: "h1", content: "My New Article" },
-      { type: "p", content: "Click any text to edit it directly. Enter your publish password and tap Publish to Site." }
+      { type: "p", content: "Click any text to edit it directly, then tap Publish to Site." }
     ];
 
     let blocks = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultBlocks;
+
+    function getAdminPassword() {
+      return localStorage.getItem(AUTH_KEY) || "";
+    }
+
+    async function handleLogin() {
+      const pw = document.getElementById("loginPassword").value.trim();
+      const errEl = document.getElementById("loginError");
+      if (!pw) {
+        errEl.textContent = "Please enter your password.";
+        return;
+      }
+      errEl.textContent = "Checking...";
+      try {
+        const res = await fetch("/api/publish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "login", password: pw })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.error || "Incorrect password.";
+          return;
+        }
+        localStorage.setItem(AUTH_KEY, pw);
+        showEditor();
+      } catch (e) {
+        errEl.textContent = "Login failed: " + e.message;
+      }
+    }
+
+    function logout() {
+      localStorage.removeItem(AUTH_KEY);
+      window.location.href = "index.html";
+    }
+
+    function showEditor() {
+      document.getElementById("loginScreen").style.display = "none";
+      document.getElementById("editorApp").style.display = "flex";
+      loadArticleList();
+
+      const params = new URLSearchParams(window.location.search);
+      const editSlug = params.get("edit");
+      if (editSlug) {
+        loadArticleForEdit(editSlug);
+      } else {
+        render();
+      }
+    }
 
     function save() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(blocks));
@@ -269,6 +378,17 @@
       });
     }
 
+    function newArticle() {
+      blocks = [
+        { type: "h1", content: "New Article Title" },
+        { type: "p", content: "Start writing here..." }
+      ];
+      document.getElementById("slugInput").value = "";
+      document.getElementById("statusMsg").textContent = "Started new article.";
+      save();
+      render();
+    }
+
     function addBlock(type) {
       let content = "";
       if (type === "h1") content = "New Title";
@@ -304,22 +424,24 @@
       document.getElementById("canvas").classList.toggle("mobile", mode === "mobile");
     }
 
-    function exportHTML() {
-      const body = blocks.map(b => {
-        if (b.type === "h1") return `<h1>${b.content}</h1>`;
-        if (b.type === "h2") return `<h2>${b.content}</h2>`;
-        if (b.type === "p") return `<p>${b.content}</p>`;
-        if (b.type === "quote") return `<blockquote>${b.content}</blockquote>`;
-        if (b.type === "divider") return `<hr />`;
-        if (b.type === "image") return `<img src="${b.content}" style="max-width:100%" />`;
-        return "";
-      }).join("\n  ");
-      const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Article</title></head><body>${body}</body></html>`;
-      const blob = new Blob([html], { type: "text/html" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "article.html";
-      a.click();
+    async function loadArticleList() {
+      const listEl = document.getElementById("articleList");
+      try {
+        const res = await fetch(`articles/index.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error("No index");
+        const articles = await res.json();
+        if (!articles.length) {
+          listEl.innerHTML = `<div style="font-size:0.8rem; color:#64748b;">No published articles.</div>`;
+          return;
+        }
+        listEl.innerHTML = articles.map(a => `
+          <div class="article-item">
+            <span class="article-item-title" onclick="loadArticleForEdit('${a.slug}')" title="Edit ${a.title}">${a.title}</span>
+          </div>
+        `).join("");
+      } catch (e) {
+        listEl.innerHTML = `<div style="font-size:0.8rem; color:#64748b;">No published articles.</div>`;
+      }
     }
 
     async function loadArticleForEdit(slug) {
@@ -340,14 +462,9 @@
     }
 
     async function publishToSite() {
-      const password = document.getElementById("passwordInput").value.trim();
+      const password = getAdminPassword();
       const slugInput = document.getElementById("slugInput").value.trim();
       const status = document.getElementById("statusMsg");
-
-      if (!password) {
-        status.textContent = "Please enter your publish password first.";
-        return;
-      }
 
       const titleBlock = blocks.find(b => b.type === "h1");
       const title = titleBlock ? titleBlock.content : "Untitled Article";
@@ -366,27 +483,25 @@
         });
         const data = await res.json();
         if (!res.ok) {
+          if (res.status === 401) { logout(); return; }
           status.textContent = "Publish failed: " + (data.error || res.statusText);
           return;
         }
         document.getElementById("slugInput").value = slug;
-        status.textContent = "Published! Cloudflare will update your site in ~30 seconds.";
+        status.textContent = "Published! Site updates in ~30 seconds.";
+        setTimeout(loadArticleList, 5000);
       } catch (e) {
         status.textContent = "Publish failed: " + e.message;
       }
     }
 
     async function deleteArticle() {
-      const password = document.getElementById("passwordInput").value.trim();
+      const password = getAdminPassword();
       const slug = document.getElementById("slugInput").value.trim();
       const status = document.getElementById("statusMsg");
 
       if (!slug) {
-        status.textContent = "Enter the URL slug (or open an article via Edit) first.";
-        return;
-      }
-      if (!password) {
-        status.textContent = "Please enter your publish password first.";
+        status.textContent = "Select an article to edit (or enter its slug) first.";
         return;
       }
       if (!confirm(`Permanently delete "${slug}" from your site?`)) {
@@ -403,22 +518,21 @@
         });
         const data = await res.json();
         if (!res.ok) {
+          if (res.status === 401) { logout(); return; }
           status.textContent = "Delete failed: " + (data.error || res.statusText);
           return;
         }
-        status.textContent = `Deleted "${slug}". Cloudflare will update your site in ~30 seconds.`;
+        status.textContent = `Deleted "${slug}". Site updates in ~30 seconds.`;
+        document.getElementById("slugInput").value = "";
+        setTimeout(loadArticleList, 5000);
       } catch (e) {
         status.textContent = "Delete failed: " + e.message;
       }
     }
 
-    // Check if ?edit=<slug> is in URL
-    const params = new URLSearchParams(window.location.search);
-    const editSlug = params.get("edit");
-    if (editSlug) {
-      loadArticleForEdit(editSlug);
-    } else {
-      render();
+    // Auto-check if already logged in
+    if (getAdminPassword()) {
+      showEditor();
     }
   </script>
 </body>

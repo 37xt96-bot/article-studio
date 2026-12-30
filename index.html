@@ -27,6 +27,7 @@
       color: #0f172a;
       text-decoration: none;
     }
+    .header-actions { display: flex; gap: 0.5rem; align-items: center; }
     .write-link {
       font-size: 0.85rem;
       color: #2563eb;
@@ -107,20 +108,41 @@
     img { max-width: 100%; border-radius: 6px; margin: 1rem 0; display: block; }
     hr { border: none; border-top: 1px solid #e2e8f0; margin: 1.5rem 0; }
     .empty { text-align: center; color: #64748b; padding: 3rem 0; }
+    footer {
+      text-align: center;
+      padding: 2rem 1rem;
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+    footer a { color: #94a3b8; text-decoration: none; }
+    footer a:hover { color: #64748b; }
   </style>
 </head>
 <body>
   <header>
     <a class="brand" href="index.html" onclick="showList(event)">Article Studio</a>
-    <a class="write-link" href="admin.html">+ Write Article</a>
+    <div class="header-actions" id="headerActions"></div>
   </header>
 
   <main id="app">
     <p class="empty">Loading articles...</p>
   </main>
 
+  <footer>
+    <a href="admin.html" id="footerLink">Admin Login</a>
+  </footer>
+
   <script>
+    const AUTH_KEY = "article_studio_admin_pw";
+    const isAdmin = Boolean(localStorage.getItem(AUTH_KEY));
     const app = document.getElementById("app");
+
+    // Only show "+ Write Article" when logged in as admin
+    if (isAdmin) {
+      document.getElementById("headerActions").innerHTML =
+        `<a class="write-link" href="admin.html">+ Write Article</a>`;
+      document.getElementById("footerLink").textContent = "Admin Dashboard";
+    }
 
     async function loadList() {
       try {
@@ -135,7 +157,7 @@
           <div class="card" onclick="openArticle('${a.slug}')">
             <div class="card-header">
               <div class="date">${a.date || ""}</div>
-              <a class="edit-btn" href="admin.html?edit=${encodeURIComponent(a.slug)}" onclick="event.stopPropagation()">Edit / Delete</a>
+              ${isAdmin ? `<a class="edit-btn" href="admin.html?edit=${encodeURIComponent(a.slug)}" onclick="event.stopPropagation()">Edit / Delete</a>` : ""}
             </div>
             <h2>${a.title}</h2>
             <p class="summary">${a.summary || ""}</p>
@@ -164,7 +186,7 @@
           <div class="article-view">
             <div class="article-actions">
               <button class="back-btn" onclick="showList()">← All Articles</button>
-              <a class="edit-btn" href="admin.html?edit=${encodeURIComponent(slug)}">Edit / Delete</a>
+              ${isAdmin ? `<a class="edit-btn" href="admin.html?edit=${encodeURIComponent(slug)}">Edit / Delete</a>` : ""}
             </div>
             <div class="date" style="margin-bottom:0.5rem;">${article.date || ""}</div>
             ${content}
