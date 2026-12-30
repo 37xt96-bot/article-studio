@@ -85,6 +85,12 @@
       cursor: pointer;
     }
     button:hover { background: #f1f5f9; }
+    button.active {
+      background: #eff6ff;
+      color: #2563eb;
+      border-color: #2563eb;
+      font-weight: 600;
+    }
     button.primary {
       background: #2563eb;
       color: #ffffff;
@@ -160,6 +166,7 @@
       display: flex;
       justify-content: center;
       align-items: flex-start;
+      gap: 1.5rem;
     }
     .canvas {
       background: #ffffff;
@@ -172,6 +179,60 @@
       transition: max-width 0.25s ease;
     }
     .canvas.mobile { max-width: 390px; padding: 1.25rem; }
+
+    /* Live Preview Panel (matches index.html reader view) */
+    .preview-panel {
+      display: none;
+      width: 100%;
+      max-width: 720px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 1rem;
+      position: sticky;
+      top: 4.5rem;
+      max-height: calc(100vh - 6rem);
+      overflow-y: auto;
+    }
+    .preview-panel.open { display: block; }
+    .preview-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #2563eb;
+      margin-bottom: 0.75rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .preview-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 2rem;
+      line-height: 1.7;
+      color: #0f172a;
+    }
+    .preview-card.mobile { max-width: 390px; margin: 0 auto; padding: 1.25rem; }
+    .preview-card .date { font-size: 0.8rem; color: #64748b; margin-bottom: 0.5rem; }
+    .preview-card h1 { font-size: 1.8rem; margin: 0 0 1rem 0; line-height: 1.25; }
+    .preview-card h2 { font-size: 1.3rem; margin: 1.25rem 0 0.75rem 0; line-height: 1.35; }
+    .preview-card p { font-size: 1rem; margin: 0 0 1rem 0; word-break: break-word; }
+    .preview-card blockquote {
+      margin: 1rem 0;
+      padding-left: 1rem;
+      border-left: 4px solid #2563eb;
+      color: #475569;
+      font-style: italic;
+    }
+    .preview-card img { max-width: 100%; border-radius: 6px; margin: 1rem 0; display: block; }
+    .preview-card hr { border: none; border-top: 1px solid #e2e8f0; margin: 1.5rem 0; }
+
+    /* Split layout when preview is open */
+    main.split .canvas { flex: 1; max-width: none; }
+    main.split .preview-panel { flex: 1; max-width: none; }
+
     .block {
       position: relative;
       padding: 0.5rem 0.6rem;
@@ -209,6 +270,10 @@
     .img-block img { max-width: 100%; border-radius: 6px; display: block; }
     .status { font-size: 0.8rem; color: #475569; margin-top: 0.25rem; }
 
+    @media (max-width: 1024px) {
+      main.split { flex-direction: column; }
+      .preview-panel { position: static; max-height: none; }
+    }
     @media (max-width: 768px) {
       .workspace { flex-direction: column-reverse; }
       aside { width: 100%; border-right: none; border-top: 1px solid #e2e8f0; }
@@ -241,6 +306,7 @@
       <div class="toolbar-actions">
         <button class="desktop-only" onclick="setView('desktop')">Desktop</button>
         <button class="desktop-only" onclick="setView('mobile')">Mobile</button>
+        <button id="previewBtn" onclick="togglePreview()">Preview</button>
         <button onclick="newArticle()">+ New</button>
         <button onclick="publishToSite()" class="primary">Publish to Site</button>
         <button onclick="logout()">Log Out</button>
@@ -270,8 +336,15 @@
         </div>
       </aside>
 
-      <main>
+      <main id="mainArea">
         <div class="canvas" id="canvas"></div>
+
+        <section class="preview-panel" id="previewPanel">
+          <div class="preview-badge">
+            <span>Live Preview (Customer View)</span>
+          </div>
+          <div class="preview-card" id="previewCard"></div>
+        </section>
       </main>
     </div>
   </div>
@@ -286,6 +359,8 @@
     ];
 
     let blocks = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultBlocks;
+    let isPreviewOpen = false;
+    let currentViewMode = "desktop";
 
     function getAdminPassword() {
       return localStorage.getItem(AUTH_KEY) || "";
@@ -340,6 +415,47 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(blocks));
     }
 
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderPreview() {
+      if (!isPreviewOpen) return;
+      const previewCard = document.getElementById("previewCard");
+      const today = new Date().toISOString().slice(0, 10);
+      const bodyHtml = blocks.map(b => {
+        if (b.type === "h1") return `<h1>${escapeHtml(b.content)}</h1>`;
+        if (b.type === "h2") return `<h2>${escapeHtml(b.content)}</h2>`;
+        if (b.type === "p") return `<p>${escapeHtml(b.content)}</p>`;
+        if (b.type === "quote") return `<blockquote>${escapeHtml(b.content)}</blockquote>`;
+        if (b.type === "divider") return `<hr />`;
+        if (b.type === "image") return `<img src="${escapeHtml(b.content)}" alt="Article image" />`;
+        return "";
+      }).join("");
+      previewCard.innerHTML = `<div class="date">${today}</div>${bodyHtml}`;
+      previewCard.classList.toggle("mobile", currentViewMode === "mobile");
+    }
+
+    function togglePreview() {
+      isPreviewOpen = !isPreviewOpen;
+      const panel = document.getElementById("previewPanel");
+      const mainArea = document.getElementById("mainArea");
+      const btn = document.getElementById("previewBtn");
+
+      panel.classList.toggle("open", isPreviewOpen);
+      mainArea.classList.toggle("split", isPreviewOpen);
+      btn.classList.toggle("active", isPreviewOpen);
+      btn.textContent = isPreviewOpen ? "Hide Preview" : "Preview";
+
+      if (isPreviewOpen) {
+        renderPreview();
+      }
+    }
+
     function render() {
       const canvas = document.getElementById("canvas");
       canvas.innerHTML = "";
@@ -360,22 +476,31 @@
           el = document.createElement(block.type);
           el.contentEditable = "true";
           el.textContent = block.content;
-          el.oninput = () => { blocks[i].content = el.textContent; save(); };
+          el.oninput = () => {
+            blocks[i].content = el.textContent;
+            save();
+            renderPreview();
+          };
         } else if (block.type === "quote") {
           el = document.createElement("blockquote");
           el.contentEditable = "true";
           el.textContent = block.content;
-          el.oninput = () => { blocks[i].content = el.textContent; save(); };
+          el.oninput = () => {
+            blocks[i].content = el.textContent;
+            save();
+            renderPreview();
+          };
         } else if (block.type === "divider") {
           el = document.createElement("hr");
         } else if (block.type === "image") {
           el = document.createElement("div");
           el.className = "img-block";
-          el.innerHTML = `<img src="${block.content}" alt="Article image" />`;
+          el.innerHTML = `<img src="${escapeHtml(block.content)}" alt="Article image" />`;
         }
         wrapper.appendChild(el);
         canvas.appendChild(wrapper);
       });
+      renderPreview();
     }
 
     function newArticle() {
@@ -421,7 +546,9 @@
     }
 
     function setView(mode) {
+      currentViewMode = mode;
       document.getElementById("canvas").classList.toggle("mobile", mode === "mobile");
+      renderPreview();
     }
 
     async function loadArticleList() {
@@ -436,7 +563,7 @@
         }
         listEl.innerHTML = articles.map(a => `
           <div class="article-item">
-            <span class="article-item-title" onclick="loadArticleForEdit('${a.slug}')" title="Edit ${a.title}">${a.title}</span>
+            <span class="article-item-title" onclick="loadArticleForEdit('${a.slug}')" title="Edit ${escapeHtml(a.title)}">${escapeHtml(a.title)}</span>
           </div>
         `).join("");
       } catch (e) {
