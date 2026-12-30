@@ -47,6 +47,16 @@
       font-weight: 600;
     }
     button.primary:hover { background: #1d4ed8; }
+    button.danger {
+      background: #ffffff;
+      color: #dc2626;
+      border-color: #fca5a5;
+      width: 100%;
+      margin-top: 0.25rem;
+    }
+    button.danger:hover {
+      background: #fef2f2;
+    }
     .workspace { display: flex; flex: 1; }
     aside {
       width: 240px;
@@ -199,6 +209,7 @@
 
       <h3>Publish Settings</h3>
       <input type="password" id="passwordInput" placeholder="Publish password" />
+      <button class="danger" onclick="deleteArticle()">Delete This Article</button>
       <div class="status" id="statusMsg">Saved locally in browser.</div>
     </aside>
 
@@ -311,6 +322,23 @@
       a.click();
     }
 
+    async function loadArticleForEdit(slug) {
+      const status = document.getElementById("statusMsg");
+      status.textContent = "Loading article...";
+      try {
+        const res = await fetch(`articles/${slug}.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error("Article not found");
+        const data = await res.json();
+        blocks = Array.isArray(data.blocks) ? data.blocks : defaultBlocks;
+        document.getElementById("slugInput").value = slug;
+        save();
+        render();
+        status.textContent = `Editing: ${slug}`;
+      } catch (e) {
+        status.textContent = "Could not load article: " + e.message;
+      }
+    }
+
     async function publishToSite() {
       const password = document.getElementById("passwordInput").value.trim();
       const slugInput = document.getElementById("slugInput").value.trim();
@@ -334,20 +362,64 @@
         const res = await fetch("/api/publish", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password, slug, title, date, summary, blocks })
+          body: JSON.stringify({ action: "publish", password, slug, title, date, summary, blocks })
         });
         const data = await res.json();
         if (!res.ok) {
           status.textContent = "Publish failed: " + (data.error || res.statusText);
           return;
         }
+        document.getElementById("slugInput").value = slug;
         status.textContent = "Published! Cloudflare will update your site in ~30 seconds.";
       } catch (e) {
         status.textContent = "Publish failed: " + e.message;
       }
     }
 
-    render();
+    async function deleteArticle() {
+      const password = document.getElementById("passwordInput").value.trim();
+      const slug = document.getElementById("slugInput").value.trim();
+      const status = document.getElementById("statusMsg");
+
+      if (!slug) {
+        status.textContent = "Enter the URL slug (or open an article via Edit) first.";
+        return;
+      }
+      if (!password) {
+        status.textContent = "Please enter your publish password first.";
+        return;
+      }
+      if (!confirm(`Permanently delete "${slug}" from your site?`)) {
+        return;
+      }
+
+      status.textContent = "Deleting...";
+
+      try {
+        const res = await fetch("/api/publish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", password, slug })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          status.textContent = "Delete failed: " + (data.error || res.statusText);
+          return;
+        }
+        status.textContent = `Deleted "${slug}". Cloudflare will update your site in ~30 seconds.`;
+      } catch (e) {
+        status.textContent = "Delete failed: " + e.message;
+      }
+    }
+
+    // Check if ?edit=<slug> is in URL
+    const params = new URLSearchParams(window.location.search);
+    const editSlug = params.get("edit");
+    if (editSlug) {
+      loadArticleForEdit(editSlug);
+    } else {
+      render();
+    }
   </script>
 </body>
 </html>

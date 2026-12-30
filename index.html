@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Article Studio — Published Articles</title>
+  <title>Article Studio</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -20,77 +20,103 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      position: sticky;
-      top: 0;
     }
-    .brand { font-weight: 800; font-size: 1.1rem; text-decoration: none; color: #0f172a; }
-    nav a {
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #0f172a;
       text-decoration: none;
+    }
+    .write-link {
+      font-size: 0.85rem;
       color: #2563eb;
-      font-weight: 600;
-      font-size: 0.9rem;
-      padding: 0.4rem 0.85rem;
+      text-decoration: none;
       border: 1px solid #2563eb;
+      padding: 0.35rem 0.75rem;
       border-radius: 6px;
     }
-    nav a:hover { background: #2563eb; color: #ffffff; }
+    .write-link:hover { background: #eff6ff; }
     main {
-      max-width: 760px;
-      margin: 2.5rem auto;
-      padding: 0 1.25rem;
+      max-width: 720px;
+      margin: 2rem auto;
+      padding: 0 1rem;
     }
-    .article-card {
+    .card {
       background: #ffffff;
       border: 1px solid #e2e8f0;
       border-radius: 10px;
       padding: 1.5rem;
-      margin-bottom: 1.25rem;
+      margin-bottom: 1rem;
       cursor: pointer;
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .article-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    .card:hover {
+      border-color: #2563eb;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
     }
-    .article-card h2 { margin: 0 0 0.4rem 0; font-size: 1.35rem; }
-    .meta { font-size: 0.85rem; color: #64748b; margin-bottom: 0.5rem; }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.4rem;
+    }
+    .card h2 { margin: 0 0 0.4rem 0; font-size: 1.25rem; }
+    .date { font-size: 0.8rem; color: #64748b; }
+    .summary { margin: 0; color: #475569; font-size: 0.95rem; }
+    .edit-btn {
+      font-size: 0.75rem;
+      color: #2563eb;
+      text-decoration: none;
+      border: 1px solid #cbd5e1;
+      padding: 0.25rem 0.6rem;
+      border-radius: 5px;
+      background: #f8fafc;
+    }
+    .edit-btn:hover {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
     .article-view {
       background: #ffffff;
       border: 1px solid #e2e8f0;
       border-radius: 10px;
-      padding: 2.25rem;
+      padding: 2rem;
+    }
+    .article-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.25rem;
     }
     .back-btn {
       background: none;
       border: none;
       color: #2563eb;
-      font-weight: 600;
       cursor: pointer;
+      font-size: 0.9rem;
       padding: 0;
-      margin-bottom: 1.25rem;
-      font-size: 0.95rem;
+      font-weight: 600;
     }
     blockquote {
-      margin: 1.25rem 0;
+      margin: 1rem 0;
       padding-left: 1rem;
       border-left: 4px solid #2563eb;
       color: #475569;
       font-style: italic;
     }
-    img { max-width: 100%; border-radius: 8px; display: block; margin: 1.25rem 0; }
+    img { max-width: 100%; border-radius: 6px; margin: 1rem 0; display: block; }
     hr { border: none; border-top: 1px solid #e2e8f0; margin: 1.5rem 0; }
+    .empty { text-align: center; color: #64748b; padding: 3rem 0; }
   </style>
 </head>
 <body>
   <header>
-    <a class="brand" href="index.html">Article Studio</a>
-    <nav>
-      <a href="admin.html">+ Write Article</a>
-    </nav>
+    <a class="brand" href="index.html" onclick="showList(event)">Article Studio</a>
+    <a class="write-link" href="admin.html">+ Write Article</a>
   </header>
 
   <main id="app">
-    <p>Loading articles...</p>
+    <p class="empty">Loading articles...</p>
   </main>
 
   <script>
@@ -98,50 +124,60 @@
 
     async function loadList() {
       try {
-        const res = await fetch("articles/index.json?t=" + Date.now());
-        if (!res.ok) throw new Error("No articles index found");
+        const res = await fetch(`articles/index.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error("No index found");
         const articles = await res.json();
         if (!articles.length) {
-          app.innerHTML = "<p>No articles published yet. Click <strong>+ Write Article</strong> to create your first one.</p>";
+          app.innerHTML = `<p class="empty">No articles published yet.</p>`;
           return;
         }
         app.innerHTML = articles.map(a => `
-          <div class="article-card" onclick="openArticle('${a.slug}')">
-            <div class="meta">${a.date || ""}</div>
-            <h2>${escapeHtml(a.title)}</h2>
-            <p style="margin:0;color:#475569;">${escapeHtml(a.summary || "")}</p>
+          <div class="card" onclick="openArticle('${a.slug}')">
+            <div class="card-header">
+              <div class="date">${a.date || ""}</div>
+              <a class="edit-btn" href="admin.html?edit=${encodeURIComponent(a.slug)}" onclick="event.stopPropagation()">Edit / Delete</a>
+            </div>
+            <h2>${a.title}</h2>
+            <p class="summary">${a.summary || ""}</p>
           </div>
         `).join("");
-      } catch (err) {
-        app.innerHTML = "<p>Could not load articles yet.</p>";
+      } catch (e) {
+        app.innerHTML = `<p class="empty">No articles published yet.</p>`;
       }
     }
 
     async function openArticle(slug) {
-      const res = await fetch(`articles/${slug}.json?t=` + Date.now());
-      const data = await res.json();
-      const blocksHtml = (data.blocks || []).map(b => {
-        if (b.type === "h1") return `<h1>${escapeHtml(b.content)}</h1>`;
-        if (b.type === "h2") return `<h2>${escapeHtml(b.content)}</h2>`;
-        if (b.type === "p") return `<p>${escapeHtml(b.content)}</p>`;
-        if (b.type === "quote") return `<blockquote>${escapeHtml(b.content)}</blockquote>`;
-        if (b.type === "divider") return `<hr />`;
-        if (b.type === "image") return `<img src="${escapeHtml(b.content)}" alt="Article image" />`;
-        return "";
-      }).join("");
-      app.innerHTML = `
-        <div class="article-view">
-          <button class="back-btn" onclick="loadList()">← All Articles</button>
-          <div class="meta">${escapeHtml(data.date || "")}</div>
-          ${blocksHtml}
-        </div>
-      `;
+      try {
+        const res = await fetch(`articles/${slug}.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error("Article not found");
+        const article = await res.json();
+        const content = (article.blocks || []).map(b => {
+          if (b.type === "h1") return `<h1>${b.content}</h1>`;
+          if (b.type === "h2") return `<h2>${b.content}</h2>`;
+          if (b.type === "p") return `<p>${b.content}</p>`;
+          if (b.type === "quote") return `<blockquote>${b.content}</blockquote>`;
+          if (b.type === "divider") return `<hr />`;
+          if (b.type === "image") return `<img src="${b.content}" alt="Article image" />`;
+          return "";
+        }).join("");
+        app.innerHTML = `
+          <div class="article-view">
+            <div class="article-actions">
+              <button class="back-btn" onclick="showList()">← All Articles</button>
+              <a class="edit-btn" href="admin.html?edit=${encodeURIComponent(slug)}">Edit / Delete</a>
+            </div>
+            <div class="date" style="margin-bottom:0.5rem;">${article.date || ""}</div>
+            ${content}
+          </div>
+        `;
+      } catch (e) {
+        app.innerHTML = `<p class="empty">Could not load this article.</p>`;
+      }
     }
 
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, m => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      })[m]);
+    function showList(e) {
+      if (e) e.preventDefault();
+      loadList();
     }
 
     loadList();

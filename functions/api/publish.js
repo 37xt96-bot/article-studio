@@ -1,11 +1,10 @@
 export async function onRequestPost(context) {
   const { request, env } = context;
-
   const jsonHeaders = { "Content-Type": "application/json" };
 
   try {
     const body = await request.json();
-    const { password, slug, title, date, summary, blocks } = body;
+    const { action, password, slug, title, date, summary, blocks } = body;
 
     if (!env.PUBLISH_PASSWORD || !env.GITHUB_TOKEN) {
       return new Response(
@@ -20,13 +19,6 @@ export async function onRequestPost(context) {
       return new Response(
         JSON.stringify({ error: "Incorrect publish password." }),
         { status: 401, headers: jsonHeaders }
-      );
-    }
-
-    if (!slug || !title || !Array.isArray(blocks)) {
-      return new Response(
-        JSON.stringify({ error: "Invalid article data." }),
-        { status: 400, headers: jsonHeaders }
       );
     }
 
@@ -58,6 +50,92 @@ export async function onRequestPost(context) {
       }
       return new TextDecoder().decode(bytes);
     };
+
+    // Handle DELETE action
+    if (action === "delete") {
+      if (!slug) {
+        return new Response(
+          JSON.stringify({ error: "Missing article slug to delete." }),
+          { status: 400, headers: jsonHeaders }
+        );
+      }
+
+      const articlePath = `articles/${slug}.json`;
+      const articleGet = await fetch(
+        `https://api.github.com/repos/${OWNER}/${REPO}/contents/${articlePath}`,
+        { headers: ghHeaders }
+      );
+
+      if (articleGet.ok) {
+        const articleJson = await articleGet.json();
+        const delRes = await fetch(
+          `https://api.github.com/repos/${OWNER}/${REPO}/contents/${articlePath}`,
+          {
+            method: "DELETE",
+            headers: ghHeaders,
+            body: JSON.stringify({
+              message: `Delete article: ${slug}`,
+              sha: articleJson.sha
+            })
+          }
+        );
+
+        if (!delRes.ok) {
+          const errText = await delRes.text();
+          return new Response(
+            JSON.stringify({ error: `Failed to delete article file: ${errText}` }),
+            { status: delRes.status, headers: jsonHeaders }
+          );
+        }
+      }
+
+      // Remove from articles/index.json
+      const indexPath = "articles/index.json";
+      const indexGet = await fetch(
+        `https://api.github.com/repos/${OWNER}/${REPO}/contents/${indexPath}`,
+        { headers: ghHeaders }
+      );
+
+      if (indexGet.ok) {
+        const indexJson = await indexGet.json();
+        let indexList = JSON.parse(fromBase64(indexJson.content));
+        indexList = indexList.filter((item) => item.slug !== slug);
+
+        const indexPut = await fetch(
+          `https://api.github.com/repos/${OWNER}/${REPO}/contents/${indexPath}`,
+          {
+            method: "PUT",
+            headers: ghHeaders,
+            body: JSON.stringify({
+              message: `Remove deleted article from index: ${slug}`,
+              content: toBase64(JSON.stringify(indexList, null, 2)),
+              sha: indexJson.sha
+            })
+          }
+        );
+
+        if (!indexPut.ok) {
+          const errText = await indexPut.text();
+          return new Response(
+            JSON.stringify({ error: `Failed to update index: ${errText}` }),
+            { status: indexPut.status, headers: jsonHeaders }
+          );
+        }
+      }
+
+      return new Response(
+        JSON.stringify({ success: true, deleted: slug }),
+        { status: 200, headers: jsonHeaders }
+      );
+    }
+
+    // Handle PUBLISH / UPDATE action
+    if (!slug || !title || !Array.isArray(blocks)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid article data." }),
+        { status: 400, headers: jsonHeaders }
+      );
+    }
 
     // 1. Save article JSON
     const articlePath = `articles/${slug}.json`;
