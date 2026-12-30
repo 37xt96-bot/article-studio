@@ -239,6 +239,11 @@
     .block:focus-within .block-controls { opacity: 1; }
     .block-controls button { padding: 3px 8px; font-size: 0.75rem; background: #ffffff; }
     [contenteditable="true"] { outline: none; min-height: 1.5em; word-break: break-word; }
+    [contenteditable="true"]:empty::before {
+      content: attr(data-placeholder);
+      color: #94a3b8;
+      pointer-events: none;
+    }
     h1[contenteditable] { font-size: 1.8rem; margin: 0; line-height: 1.25; }
     h2[contenteditable] { font-size: 1.3rem; margin: 0; line-height: 1.35; }
     p[contenteditable] { font-size: 1rem; line-height: 1.7; margin: 0; }
@@ -330,8 +335,8 @@
     const AUTH_KEY = "article_studio_admin_pw";
 
     const defaultBlocks = [
-      { type: "h1", content: "My New Article" },
-      { type: "p", content: "Click any text to edit it directly, then tap Publish to Site." }
+      { type: "h1", content: "" },
+      { type: "p", content: "" }
     ];
 
     let blocks = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultBlocks;
@@ -430,6 +435,14 @@
       }
     }
 
+    function getPlaceholder(type) {
+      if (type === "h1") return "Title";
+      if (type === "h2") return "Heading";
+      if (type === "p") return "Write here...";
+      if (type === "quote") return "Quote...";
+      return "";
+    }
+
     function render() {
       const canvas = document.getElementById("canvas");
       canvas.innerHTML = "";
@@ -449,6 +462,7 @@
         if (block.type === "h1" || block.type === "h2" || block.type === "p") {
           el = document.createElement(block.type);
           el.contentEditable = "true";
+          el.dataset.placeholder = getPlaceholder(block.type);
           el.textContent = block.content;
           el.oninput = () => {
             blocks[i].content = el.textContent;
@@ -458,6 +472,7 @@
         } else if (block.type === "quote") {
           el = document.createElement("blockquote");
           el.contentEditable = "true";
+          el.dataset.placeholder = getPlaceholder(block.type);
           el.textContent = block.content;
           el.oninput = () => {
             blocks[i].content = el.textContent;
@@ -479,8 +494,8 @@
 
     function newArticle() {
       blocks = [
-        { type: "h1", content: "New Article Title" },
-        { type: "p", content: "Start writing here..." }
+        { type: "h1", content: "" },
+        { type: "p", content: "" }
       ];
       document.getElementById("slugInput").value = "";
       document.getElementById("statusMsg").textContent = "Started new article.";
@@ -490,10 +505,6 @@
 
     function addBlock(type) {
       let content = "";
-      if (type === "h1") content = "New Title";
-      if (type === "h2") content = "Section Heading";
-      if (type === "p") content = "Start writing here...";
-      if (type === "quote") content = "Add a quote here.";
       if (type === "image") {
         const url = prompt("Paste image URL:");
         if (!url) return;
@@ -568,7 +579,7 @@
       const status = document.getElementById("statusMsg");
 
       const titleBlock = blocks.find(b => b.type === "h1");
-      const title = titleBlock ? titleBlock.content : "Untitled Article";
+      const title = (titleBlock && titleBlock.content.trim()) ? titleBlock.content.trim() : "Untitled Article";
       const summaryBlock = blocks.find(b => b.type === "p");
       const summary = summaryBlock ? summaryBlock.content.slice(0, 120) : "";
       const slug = (slugInput || title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
