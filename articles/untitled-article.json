@@ -1,0 +1,16 @@
+{
+  "title": "Untitled Article",
+  "date": "2027-01-02",
+  "summary": "",
+  "status": "draft",
+  "blocks": [
+    {
+      "type": "h1",
+      "content": ""
+    },
+    {
+      "type": "p",
+      "content": ""
+    }
+  ]
+}
