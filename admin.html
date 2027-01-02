@@ -228,18 +228,36 @@
       justify-content: center;
       align-items: flex-start;
     }
+    /* Single clean iPhone-Memo-style writing sheet */
     .canvas {
       background: #ffffff;
       width: 100%;
       max-width: 720px;
-      min-height: 500px;
+      min-height: 520px;
       border-radius: 10px;
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
       padding: 2rem;
       transition: max-width 0.25s ease;
       cursor: text;
+      outline: none;
+      font-size: 1.05rem;
+      line-height: 1.7;
+      word-break: break-word;
     }
     .canvas.mobile { max-width: 390px; padding: 1.25rem; }
+    .canvas h1 { font-size: 1.75rem; margin: 0 0 0.75rem 0; line-height: 1.25; }
+    .canvas h2 { font-size: 1.3rem; margin: 1.1rem 0 0.5rem 0; line-height: 1.35; }
+    .canvas p, .canvas div { margin: 0 0 0.5rem 0; }
+    .canvas blockquote {
+      margin: 0.75rem 0;
+      padding-left: 1rem;
+      border-left: 4px solid #2563eb;
+      color: #475569;
+      font-style: italic;
+    }
+    .canvas img { max-width: 100%; border-radius: 6px; margin: 0.75rem 0; display: block; }
+    .canvas hr { border: none; border-top: 1px solid #e2e8f0; margin: 1.25rem 0; }
+    .canvas a { color: #2563eb; text-decoration: underline; }
 
     /* Full-Screen Preview-Only Mode (matches index.html reader view) */
     .preview-panel {
@@ -280,64 +298,13 @@
     body.preview-only .preview-panel { display: block; }
     body.preview-only main { padding: 2rem 1rem; }
 
-    .block {
-      position: relative;
-      padding: 0.5rem 0.6rem;
-      margin-bottom: 0.75rem;
-      border: 1px solid transparent;
-      border-radius: 6px;
-    }
-    .block:hover, .block:focus-within {
-      border-color: #93c5fd;
-      background: #f8fafc;
-    }
-    .block-controls {
-      position: absolute;
-      top: -12px;
-      right: 6px;
-      display: flex;
-      gap: 4px;
-      opacity: 0;
-      transition: opacity 0.15s ease;
-    }
-    .block:hover .block-controls,
-    .block:focus-within .block-controls { opacity: 1; }
-    .block-controls button { padding: 3px 8px; font-size: 0.75rem; background: #ffffff; }
-    [contenteditable="true"] {
-      outline: none;
-      min-height: 1.5em;
-      word-break: break-word;
-      position: relative;
-    }
-    [contenteditable="true"] a { color: #2563eb; text-decoration: underline; }
-    [contenteditable="true"]:empty::before,
-    [contenteditable="true"].is-empty::before {
-      content: attr(data-placeholder);
-      color: #94a3b8;
-      pointer-events: none;
-      position: absolute;
-      left: 0;
-      top: 0;
-    }
-    h1[contenteditable] { font-size: 1.8rem; margin: 0; line-height: 1.25; }
-    h2[contenteditable] { font-size: 1.3rem; margin: 0; line-height: 1.35; }
-    p[contenteditable] { font-size: 1rem; line-height: 1.7; margin: 0; }
-    blockquote[contenteditable] {
-      margin: 0;
-      padding-left: 1rem;
-      border-left: 4px solid #2563eb;
-      color: #475569;
-      font-style: italic;
-    }
-    .img-block img { max-width: 100%; border-radius: 6px; display: block; }
     .status { font-size: 0.8rem; color: #475569; margin-top: 0.25rem; }
 
     @media (max-width: 768px) {
       .workspace { flex-direction: column-reverse; }
       aside { width: 100%; border-right: none; border-top: 1px solid #e2e8f0; }
       main { padding: 0.75rem; }
-      .canvas { padding: 1.25rem; min-height: 360px; }
-      .block-controls { opacity: 0.85; }
+      .canvas { padding: 1.25rem; min-height: 420px; }
       .desktop-only { display: none; }
     }
   </style>
@@ -406,7 +373,7 @@
       </aside>
 
       <main id="mainArea">
-        <div class="canvas" id="canvas"></div>
+        <div class="canvas" id="memoEditor" contenteditable="true" spellcheck="true"></div>
 
         <section class="preview-panel" id="previewPanel">
           <div class="preview-card" id="previewCard"></div>
@@ -419,24 +386,17 @@
     const STORAGE_KEY = "article_studio_draft";
     const AUTH_KEY = "article_studio_admin_pw";
 
-    const defaultBlocks = [
-      { type: "h1", content: "" },
-      { type: "p", content: "" }
-    ];
+    let blocks = loadInitialBlocks();
+    let isPreviewOpen = false;
+    let currentViewMode = "desktop";
 
     function loadInitialBlocks() {
       try {
         const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
+        if (Array.isArray(parsed)) return parsed;
       } catch (e) {}
-      return defaultBlocks.map(b => ({ ...b }));
+      return [];
     }
-
-    let blocks = loadInitialBlocks();
-    let isPreviewOpen = false;
-    let currentViewMode = "desktop";
 
     function getAdminPassword() {
       return localStorage.getItem(AUTH_KEY) || "";
@@ -513,7 +473,7 @@
       if (editSlug) {
         loadArticleForEdit(editSlug);
       } else {
-        render();
+        renderEditorFromBlocks();
       }
     }
 
@@ -574,76 +534,81 @@
       return tmp.textContent || "";
     }
 
-    function getEditableBlockElement(node) {
-      if (!node) return null;
-      const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-      return el ? el.closest('[contenteditable="true"]') : null;
+    function blocksToHtml(blockList) {
+      return (blockList || [])
+        .map(b => {
+          if (b.type === "h1") return b.content ? `<h1>${sanitizeInlineHtml(b.content)}</h1>` : "";
+          if (b.type === "h2") return b.content ? `<h2>${sanitizeInlineHtml(b.content)}</h2>` : "";
+          if (b.type === "p") return b.content ? `<p>${sanitizeInlineHtml(b.content)}</p>` : "";
+          if (b.type === "quote") return b.content ? `<blockquote>${sanitizeInlineHtml(b.content)}</blockquote>` : "";
+          if (b.type === "divider") return `<hr />`;
+          if (b.type === "image") {
+            const safeImg = normalizeSafeUrl(b.content);
+            return safeImg ? `<img src="${escapeHtml(safeImg)}" alt="Article image" />` : "";
+          }
+          return "";
+        })
+        .filter(Boolean)
+        .join("");
     }
 
-    function updateEmptyClass(editableEl) {
-      if (!editableEl) return;
-      const isEmpty = editableEl.textContent.trim() === "" && !editableEl.querySelector("a");
-      editableEl.classList.toggle("is-empty", isEmpty);
-    }
+    function parseEditorToBlocks() {
+      const editor = document.getElementById("memoEditor");
+      const parsed = [];
 
-    function syncBlockFromElement(editableEl) {
-      if (!editableEl || editableEl.dataset.index === undefined) return;
-      const idx = Number(editableEl.dataset.index);
-      if (Number.isNaN(idx) || !blocks[idx]) return;
-      const cleaned = sanitizeInlineHtml(editableEl.innerHTML);
-      const isEmpty = editableEl.textContent.trim() === "" && !editableEl.querySelector("a");
-      blocks[idx].content = isEmpty ? "" : cleaned;
-      editableEl.classList.toggle("is-empty", isEmpty);
+      Array.from(editor.childNodes).forEach(node => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const text = node.textContent.trim();
+          if (text) parsed.push({ type: "p", content: escapeHtml(text) });
+          return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+
+        const tag = node.tagName.toLowerCase();
+        if (tag === "hr") {
+          parsed.push({ type: "divider", content: "" });
+          return;
+        }
+        if (tag === "img") {
+          const safeSrc = normalizeSafeUrl(node.getAttribute("src"));
+          if (safeSrc) parsed.push({ type: "image", content: safeSrc });
+          return;
+        }
+
+        const inlineHtml = sanitizeInlineHtml(node.innerHTML);
+        const plain = stripHtml(inlineHtml).trim();
+        const hasLink = /<a\b/i.test(inlineHtml);
+        if (!plain && !hasLink) return;
+
+        if (tag === "h1") parsed.push({ type: "h1", content: inlineHtml });
+        else if (tag === "h2") parsed.push({ type: "h2", content: inlineHtml });
+        else if (tag === "blockquote") parsed.push({ type: "quote", content: inlineHtml });
+        else parsed.push({ type: "p", content: inlineHtml });
+      });
+
+      blocks = parsed;
       save();
       renderPreview();
     }
 
-    function placeCursorAtEnd(el) {
-      if (!el) return;
-      el.focus();
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      range.collapse(false);
-      const sel = window.getSelection();
-      if (sel) {
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
+    function renderEditorFromBlocks() {
+      const editor = document.getElementById("memoEditor");
+      editor.innerHTML = blocksToHtml(blocks);
+      renderPreview();
     }
 
-    function focusEditableByIndex(index) {
-      const el = document.querySelector(`[contenteditable="true"][data-index="${index}"]`);
-      if (el) placeCursorAtEnd(el);
-    }
-
-    function isEditableBlockType(type) {
-      return type === "h1" || type === "h2" || type === "p" || type === "quote";
-    }
-
-    function handleCanvasClick(e) {
-      if (e.target !== e.currentTarget) return;
-      if (blocks.length === 0 || !isEditableBlockType(blocks[blocks.length - 1].type)) {
-        blocks.push({ type: "p", content: "" });
-        save();
-        render();
-        focusEditableByIndex(blocks.length - 1);
-        return;
-      }
-      focusEditableByIndex(blocks.length - 1);
-    }
-
-    document.getElementById("canvas").addEventListener("click", handleCanvasClick);
+    const memoEditor = document.getElementById("memoEditor");
+    memoEditor.addEventListener("input", parseEditorToBlocks);
 
     function addLink() {
       const sel = window.getSelection();
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
-        alert("Select some text inside an article block first, then click Link.");
+        alert("Select some text inside the editor first, then click Link.");
         return;
       }
       const range = sel.getRangeAt(0).cloneRange();
-      const editableEl = getEditableBlockElement(range.commonAncestorContainer);
-      if (!editableEl) {
-        alert("Please select text inside an editable block.");
+      if (!memoEditor.contains(range.commonAncestorContainer)) {
+        alert("Please select text inside the writing area.");
         return;
       }
 
@@ -655,17 +620,17 @@
         return;
       }
 
-      editableEl.focus();
+      memoEditor.focus();
       sel.removeAllRanges();
       sel.addRange(range);
 
       document.execCommand("createLink", false, safeUrl);
-      editableEl.querySelectorAll("a").forEach(a => {
+      memoEditor.querySelectorAll("a").forEach(a => {
         a.setAttribute("target", "_blank");
         a.setAttribute("rel", "noopener noreferrer");
       });
 
-      syncBlockFromElement(editableEl);
+      parseEditorToBlocks();
       document.getElementById("statusMsg").textContent = "Link added.";
     }
 
@@ -675,13 +640,12 @@
         alert("Select a linked text first, then click Unlink.");
         return;
       }
-      const editableEl = getEditableBlockElement(sel.getRangeAt(0).commonAncestorContainer);
-      if (!editableEl) {
-        alert("Please place your cursor inside a linked block.");
+      if (!memoEditor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        alert("Please place your cursor inside a linked word.");
         return;
       }
       document.execCommand("unlink", false, null);
-      syncBlockFromElement(editableEl);
+      parseEditorToBlocks();
       document.getElementById("statusMsg").textContent = "Link removed.";
     }
 
@@ -689,19 +653,7 @@
       if (!isPreviewOpen) return;
       const previewCard = document.getElementById("previewCard");
       const today = new Date().toISOString().slice(0, 10);
-      const bodyHtml = blocks.map(b => {
-        if (b.type === "h1") return `<h1>${sanitizeInlineHtml(b.content)}</h1>`;
-        if (b.type === "h2") return `<h2>${sanitizeInlineHtml(b.content)}</h2>`;
-        if (b.type === "p") return `<p>${sanitizeInlineHtml(b.content)}</p>`;
-        if (b.type === "quote") return `<blockquote>${sanitizeInlineHtml(b.content)}</blockquote>`;
-        if (b.type === "divider") return `<hr />`;
-        if (b.type === "image") {
-          const safeImg = normalizeSafeUrl(b.content);
-          return safeImg ? `<img src="${escapeHtml(safeImg)}" alt="Article image" />` : "";
-        }
-        return "";
-      }).join("");
-      previewCard.innerHTML = `<div class="date">${today}</div>${bodyHtml}`;
+      previewCard.innerHTML = `<div class="date">${today}</div>${blocksToHtml(blocks)}`;
       previewCard.classList.toggle("mobile", currentViewMode === "mobile");
     }
 
@@ -714,115 +666,24 @@
       btn.textContent = isPreviewOpen ? "← Back to Editor" : "Preview";
 
       if (isPreviewOpen) {
+        parseEditorToBlocks();
         renderPreview();
         window.scrollTo({ top: 0 });
       }
     }
 
-    function getPlaceholder(type) {
-      if (type === "h1") return "Title";
-      if (type === "h2") return "Heading";
-      if (type === "p") return "Write here...";
-      if (type === "quote") return "Quote...";
-      return "";
-    }
-
-    function bindHeadingEnterKey(el, index) {
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          const nextIdx = index + 1;
-          if (!blocks[nextIdx] || !isEditableBlockType(blocks[nextIdx].type)) {
-            blocks.splice(nextIdx, 0, { type: "p", content: "" });
-            save();
-            render();
-          }
-          focusEditableByIndex(nextIdx);
-        }
-      });
-    }
-
-    function render() {
-      const canvas = document.getElementById("canvas");
-      canvas.innerHTML = "";
-      if (blocks.length === 0) {
-        blocks = defaultBlocks.map(b => ({ ...b }));
-      }
-      blocks.forEach((block, i) => {
-        const wrapper = document.createElement("div");
-        wrapper.className = "block";
-
-        const controls = document.createElement("div");
-        controls.className = "block-controls";
-        controls.innerHTML = `
-          <button onclick="moveBlock(${i}, -1)" title="Move Up">↑</button>
-          <button onclick="moveBlock(${i}, 1)" title="Move Down">↓</button>
-          <button onclick="removeBlock(${i})" title="Delete">✕</button>
-        `;
-        wrapper.appendChild(controls);
-
-        let el;
-        if (block.type === "h1" || block.type === "h2" || block.type === "p") {
-          el = document.createElement(block.type);
-          el.contentEditable = "true";
-          el.dataset.index = String(i);
-          el.dataset.placeholder = getPlaceholder(block.type);
-          el.innerHTML = sanitizeInlineHtml(block.content);
-          updateEmptyClass(el);
-          el.oninput = () => syncBlockFromElement(el);
-          if (block.type === "h1" || block.type === "h2") {
-            bindHeadingEnterKey(el, i);
-          }
-        } else if (block.type === "quote") {
-          el = document.createElement("blockquote");
-          el.contentEditable = "true";
-          el.dataset.index = String(i);
-          el.dataset.placeholder = getPlaceholder(block.type);
-          el.innerHTML = sanitizeInlineHtml(block.content);
-          updateEmptyClass(el);
-          el.oninput = () => syncBlockFromElement(el);
-        } else if (block.type === "divider") {
-          el = document.createElement("hr");
-        } else if (block.type === "image") {
-          el = document.createElement("div");
-          el.className = "img-block";
-          el.innerHTML = `<img src="${escapeHtml(block.content)}" alt="Article image" />`;
-        }
-        wrapper.appendChild(el);
-        canvas.appendChild(wrapper);
-      });
-      renderPreview();
-    }
-
     function newArticle() {
-      blocks = defaultBlocks.map(b => ({ ...b }));
+      blocks = [];
       document.getElementById("slugInput").value = "";
       document.getElementById("statusMsg").textContent = "Started new article.";
       save();
-      render();
-      focusEditableByIndex(0);
-    }
-
-    function moveBlock(i, dir) {
-      const target = i + dir;
-      if (target < 0 || target >= blocks.length) return;
-      [blocks[i], blocks[target]] = [blocks[target], blocks[i]];
-      save();
-      render();
-    }
-
-    function removeBlock(i) {
-      blocks.splice(i, 1);
-      if (blocks.length === 0) {
-        blocks = defaultBlocks.map(b => ({ ...b }));
-      }
-      save();
-      render();
+      renderEditorFromBlocks();
+      memoEditor.focus();
     }
 
     function setView(mode) {
       currentViewMode = mode;
-      document.getElementById("canvas").classList.toggle("mobile", mode === "mobile");
+      memoEditor.classList.toggle("mobile", mode === "mobile");
       renderPreview();
     }
 
@@ -869,10 +730,10 @@
         const res = await fetch(`articles/${slug}.json?t=${Date.now()}`);
         if (!res.ok) throw new Error("Article not found");
         const data = await res.json();
-        blocks = Array.isArray(data.blocks) && data.blocks.length > 0 ? data.blocks : defaultBlocks.map(b => ({ ...b }));
+        blocks = Array.isArray(data.blocks) ? data.blocks : [];
         document.getElementById("slugInput").value = slug;
         save();
-        render();
+        renderEditorFromBlocks();
         status.textContent = data.status === "draft" ? `Editing draft: ${slug}` : `Editing published: ${slug}`;
       } catch (e) {
         status.textContent = "Could not load article: " + e.message;
@@ -880,15 +741,23 @@
     }
 
     async function saveArticle(targetStatus) {
+      parseEditorToBlocks();
       const password = getAdminPassword();
       const slugInput = document.getElementById("slugInput").value.trim();
       const status = document.getElementById("statusMsg");
       const isDraft = targetStatus === "draft";
 
-      const titleBlock = blocks.find(b => b.type === "h1");
-      const plainTitle = titleBlock ? stripHtml(titleBlock.content).trim() : "";
+      // Promote first text line to title if no explicit H1 exists
+      const blocksToSave = blocks.map(b => ({ ...b }));
+      const titleBlock = blocksToSave.find(b => b.type === "h1");
+      const firstTextBlock = titleBlock || blocksToSave.find(b => b.type === "p" || b.type === "h2");
+      if (!titleBlock && firstTextBlock) {
+        firstTextBlock.type = "h1";
+      }
+
+      const plainTitle = firstTextBlock ? stripHtml(firstTextBlock.content).trim() : "";
       const title = plainTitle || "Untitled Article";
-      const summaryBlock = blocks.find(b => b.type === "p");
+      const summaryBlock = blocksToSave.find(b => b !== firstTextBlock && b.type === "p") || firstTextBlock;
       const summary = summaryBlock ? stripHtml(summaryBlock.content).slice(0, 120) : "";
       const slug = (slugInput || title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
       const date = new Date().toISOString().slice(0, 10);
@@ -906,7 +775,7 @@
             title,
             date,
             summary,
-            blocks
+            blocks: blocksToSave
           })
         });
         const data = await res.json();
