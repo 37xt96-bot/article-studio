@@ -167,8 +167,12 @@
       letter-spacing: 0.05em;
       color: #64748b;
     }
-    .block-grid { display: flex; flex-direction: column; gap: 0.4rem; }
-    .add-btn { text-align: left; width: 100%; }
+    .link-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.5rem;
+    }
+    .link-row button { width: 100%; text-align: center; }
     input[type="text"] {
       width: 100%;
       padding: 0.55rem 0.65rem;
@@ -331,8 +335,6 @@
     @media (max-width: 768px) {
       .workspace { flex-direction: column-reverse; }
       aside { width: 100%; border-right: none; border-top: 1px solid #e2e8f0; }
-      .block-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
-      .add-btn { text-align: center; }
       main { padding: 0.75rem; }
       .canvas { padding: 1.25rem; min-height: 360px; }
       .block-controls { opacity: 0.85; }
@@ -382,16 +384,9 @@
 
     <div class="workspace">
       <aside>
-        <h3>Add Block</h3>
-        <div class="block-grid">
-          <button class="add-btn" onclick="addBlock('h1')">+ Title (H1)</button>
-          <button class="add-btn" onclick="addBlock('h2')">+ Heading (H2)</button>
-          <button class="add-btn" onclick="addBlock('p')">+ Paragraph</button>
-          <button class="add-btn" onclick="addBlock('quote')">+ Quote</button>
-          <button class="add-btn" onclick="addBlock('image')">+ Image URL</button>
-          <button class="add-btn" onclick="addBlock('divider')">+ Divider</button>
-          <button class="add-btn" onmousedown="event.preventDefault()" onclick="addLink()" title="Select text first, then click to embed a link">Link</button>
-          <button class="add-btn" onmousedown="event.preventDefault()" onclick="removeLink()" title="Remove link from selected text">Unlink</button>
+        <div class="link-row">
+          <button onmousedown="event.preventDefault()" onclick="addLink()" title="Select text first, then click to embed a link">Link</button>
+          <button onmousedown="event.preventDefault()" onclick="removeLink()" title="Remove link from selected text">Unlink</button>
         </div>
 
         <h3>Article Details</h3>
@@ -806,21 +801,6 @@
       save();
       render();
       focusEditableByIndex(0);
-    }
-
-    function addBlock(type) {
-      let content = "";
-      if (type === "image") {
-        const url = prompt("Paste image URL:");
-        if (!url) return;
-        content = url.trim();
-      }
-      blocks.push({ type, content });
-      save();
-      render();
-      if (isEditableBlockType(type)) {
-        focusEditableByIndex(blocks.length - 1);
-      }
     }
 
     function moveBlock(i, dir) {
