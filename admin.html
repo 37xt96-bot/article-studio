@@ -74,7 +74,7 @@
       z-index: 20;
     }
     .brand { font-weight: 700; font-size: 1rem; color: #0f172a; text-decoration: none; }
-    .toolbar-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .toolbar-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
     button {
       padding: 0.45rem 0.85rem;
       border: 1px solid #cbd5e1;
@@ -221,6 +221,8 @@
     }
     .preview-card img { max-width: 100%; border-radius: 6px; margin: 1rem 0; display: block; }
     .preview-card hr { border: none; border-top: 1px solid #e2e8f0; margin: 1.5rem 0; }
+    .preview-card a { color: #2563eb; text-decoration: underline; }
+    .preview-card a:hover { color: #1d4ed8; }
 
     /* Hide editor & sidebar completely when in Preview-Only mode */
     body.preview-only { background: #f8fafc; }
@@ -253,6 +255,7 @@
     .block:focus-within .block-controls { opacity: 1; }
     .block-controls button { padding: 3px 8px; font-size: 0.75rem; background: #ffffff; }
     [contenteditable="true"] { outline: none; min-height: 1.5em; word-break: break-word; }
+    [contenteditable="true"] a { color: #2563eb; text-decoration: underline; }
     [contenteditable="true"]:empty::before {
       content: attr(data-placeholder);
       color: #94a3b8;
@@ -303,6 +306,8 @@
       <div class="toolbar-actions">
         <button class="desktop-only" onclick="setView('desktop')">Desktop</button>
         <button class="desktop-only" onclick="setView('mobile')">Mobile</button>
+        <button onmousedown="event.preventDefault()" onclick="addLink()" title="Select text first, then click to embed a link">Link</button>
+        <button onmousedown="event.preventDefault()" onclick="removeLink()" title="Remove link from selected text">Unlink</button>
         <button id="previewBtn" onclick="togglePreview()">Preview</button>
         <button onclick="newArticle()">+ New</button>
         <button onclick="saveArticle('draft')">Save Draft</button>
@@ -423,17 +428,132 @@
         .replace(/"/g, "&quot;");
     }
 
+    function normalizeSafeUrl(raw) {
+      const url = String(raw || "").trim();
+      if (!url) return null;
+      if (/^https?:\/\//i.test(url) || url.startsWith("/") || url.startsWith("#") || /^mailto:/i.test(url)) {
+        return url;
+      }
+      if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(url)) {
+        return "https://" + url;
+      }
+      return null;
+    }
+
+    function sanitizeInlineHtml(html) {
+      const template = document.createElement("template");
+      template.innerHTML = String(html || "");
+
+      function walk(node) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return escapeHtml(node.textContent);
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) {
+          return "";
+        }
+        const tag = node.tagName.toLowerCase();
+        const inner = Array.from(node.childNodes).map(walk).join("");
+        if (tag === "a") {
+          const safeHref = normalizeSafeUrl(node.getAttribute("href"));
+          if (safeHref) {
+            return `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+          }
+          return inner;
+        }
+        if (tag === "br") return "<br />";
+        return inner;
+      }
+
+      return Array.from(template.content.childNodes).map(walk).join("");
+    }
+
+    function stripHtml(html) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = String(html || "");
+      return tmp.textContent || "";
+    }
+
+    function getEditableBlockElement(node) {
+      if (!node) return null;
+      const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+      return el ? el.closest('[contenteditable="true"]') : null;
+    }
+
+    function syncBlockFromElement(editableEl) {
+      if (!editableEl || editableEl.dataset.index === undefined) return;
+      const idx = Number(editableEl.dataset.index);
+      if (Number.isNaN(idx) || !blocks[idx]) return;
+      const cleaned = sanitizeInlineHtml(editableEl.innerHTML);
+      blocks[idx].content = editableEl.textContent.trim() === "" && !editableEl.querySelector("a") ? "" : cleaned;
+      save();
+      renderPreview();
+    }
+
+    function addLink() {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+        alert("Select some text inside an article block first, then click Link.");
+        return;
+      }
+      const range = sel.getRangeAt(0).cloneRange();
+      const editableEl = getEditableBlockElement(range.commonAncestorContainer);
+      if (!editableEl) {
+        alert("Please select text inside an editable block.");
+        return;
+      }
+
+      const input = prompt("Enter link URL (e.g. https://example.com):");
+      if (!input) return;
+      const safeUrl = normalizeSafeUrl(input);
+      if (!safeUrl) {
+        alert("Please enter a valid http(s), mailto, or relative URL.");
+        return;
+      }
+
+      editableEl.focus();
+      sel.removeAllRanges();
+      sel.addRange(range);
+
+      document.execCommand("createLink", false, safeUrl);
+      editableEl.querySelectorAll("a").forEach(a => {
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener noreferrer");
+      });
+
+      syncBlockFromElement(editableEl);
+      document.getElementById("statusMsg").textContent = "Link added.";
+    }
+
+    function removeLink() {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) {
+        alert("Select a linked text first, then click Unlink.");
+        return;
+      }
+      const editableEl = getEditableBlockElement(sel.getRangeAt(0).commonAncestorContainer);
+      if (!editableEl) {
+        alert("Please place your cursor inside a linked block.");
+        return;
+      }
+      document.execCommand("unlink", false, null);
+      syncBlockFromElement(editableEl);
+      document.getElementById("statusMsg").textContent = "Link removed.";
+    }
+
     function renderPreview() {
       if (!isPreviewOpen) return;
       const previewCard = document.getElementById("previewCard");
       const today = new Date().toISOString().slice(0, 10);
       const bodyHtml = blocks.map(b => {
-        if (b.type === "h1") return `<h1>${escapeHtml(b.content)}</h1>`;
-        if (b.type === "h2") return `<h2>${escapeHtml(b.content)}</h2>`;
-        if (b.type === "p") return `<p>${escapeHtml(b.content)}</p>`;
-        if (b.type === "quote") return `<blockquote>${escapeHtml(b.content)}</blockquote>`;
+        if (b.type === "h1") return `<h1>${sanitizeInlineHtml(b.content)}</h1>`;
+        if (b.type === "h2") return `<h2>${sanitizeInlineHtml(b.content)}</h2>`;
+        if (b.type === "p") return `<p>${sanitizeInlineHtml(b.content)}</p>`;
+        if (b.type === "quote") return `<blockquote>${sanitizeInlineHtml(b.content)}</blockquote>`;
         if (b.type === "divider") return `<hr />`;
-        if (b.type === "image") return `<img src="${escapeHtml(b.content)}" alt="Article image" />`;
+        if (b.type === "image") {
+          const safeImg = normalizeSafeUrl(b.content);
+          return safeImg ? `<img src="${escapeHtml(safeImg)}" alt="Article image" />` : "";
+        }
         return "";
       }).join("");
       previewCard.innerHTML = `<div class="date">${today}</div>${bodyHtml}`;
@@ -482,23 +602,17 @@
         if (block.type === "h1" || block.type === "h2" || block.type === "p") {
           el = document.createElement(block.type);
           el.contentEditable = "true";
+          el.dataset.index = String(i);
           el.dataset.placeholder = getPlaceholder(block.type);
-          el.textContent = block.content;
-          el.oninput = () => {
-            blocks[i].content = el.textContent;
-            save();
-            renderPreview();
-          };
+          el.innerHTML = sanitizeInlineHtml(block.content);
+          el.oninput = () => syncBlockFromElement(el);
         } else if (block.type === "quote") {
           el = document.createElement("blockquote");
           el.contentEditable = "true";
+          el.dataset.index = String(i);
           el.dataset.placeholder = getPlaceholder(block.type);
-          el.textContent = block.content;
-          el.oninput = () => {
-            blocks[i].content = el.textContent;
-            save();
-            renderPreview();
-          };
+          el.innerHTML = sanitizeInlineHtml(block.content);
+          el.oninput = () => syncBlockFromElement(el);
         } else if (block.type === "divider") {
           el = document.createElement("hr");
         } else if (block.type === "image") {
@@ -570,7 +684,7 @@
         } else {
           draftListEl.innerHTML = drafts.map(a => `
             <div class="article-item draft-item">
-              <span class="article-item-title" onclick="loadArticleForEdit('${a.slug}')" title="Edit draft: ${escapeHtml(a.title)}">${escapeHtml(a.title)}</span>
+              <span class="article-item-title" onclick="loadArticleForEdit('${escapeHtml(a.slug)}')" title="Edit draft: ${escapeHtml(a.title)}">${escapeHtml(a.title)}</span>
               <span class="draft-badge">Draft</span>
             </div>
           `).join("");
@@ -581,7 +695,7 @@
         } else {
           listEl.innerHTML = published.map(a => `
             <div class="article-item">
-              <span class="article-item-title" onclick="loadArticleForEdit('${a.slug}')" title="Edit ${escapeHtml(a.title)}">${escapeHtml(a.title)}</span>
+              <span class="article-item-title" onclick="loadArticleForEdit('${escapeHtml(a.slug)}')" title="Edit ${escapeHtml(a.title)}">${escapeHtml(a.title)}</span>
             </div>
           `).join("");
         }
@@ -615,9 +729,10 @@
       const isDraft = targetStatus === "draft";
 
       const titleBlock = blocks.find(b => b.type === "h1");
-      const title = (titleBlock && titleBlock.content.trim()) ? titleBlock.content.trim() : "Untitled Article";
+      const plainTitle = titleBlock ? stripHtml(titleBlock.content).trim() : "";
+      const title = plainTitle || "Untitled Article";
       const summaryBlock = blocks.find(b => b.type === "p");
-      const summary = summaryBlock ? summaryBlock.content.slice(0, 120) : "";
+      const summary = summaryBlock ? stripHtml(summaryBlock.content).slice(0, 120) : "";
       const slug = (slugInput || title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
       const date = new Date().toISOString().slice(0, 10);
 

@@ -83,6 +83,13 @@
       border-radius: 10px;
       padding: 2rem;
     }
+    .article-view a {
+      color: #2563eb;
+      text-decoration: underline;
+    }
+    .article-view a:hover {
+      color: #1d4ed8;
+    }
     .article-actions {
       display: flex;
       justify-content: space-between;
@@ -125,6 +132,53 @@
     const isAdmin = Boolean(localStorage.getItem(AUTH_KEY));
     const app = document.getElementById("app");
 
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function normalizeSafeUrl(raw) {
+      const url = String(raw || "").trim();
+      if (!url) return null;
+      if (/^https?:\/\//i.test(url) || url.startsWith("/") || url.startsWith("#") || /^mailto:/i.test(url)) {
+        return url;
+      }
+      if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(url)) {
+        return "https://" + url;
+      }
+      return null;
+    }
+
+    function sanitizeInlineHtml(html) {
+      const template = document.createElement("template");
+      template.innerHTML = String(html || "");
+
+      function walk(node) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return escapeHtml(node.textContent);
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) {
+          return "";
+        }
+        const tag = node.tagName.toLowerCase();
+        const inner = Array.from(node.childNodes).map(walk).join("");
+        if (tag === "a") {
+          const safeHref = normalizeSafeUrl(node.getAttribute("href"));
+          if (safeHref) {
+            return `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+          }
+          return inner;
+        }
+        if (tag === "br") return "<br />";
+        return inner;
+      }
+
+      return Array.from(template.content.childNodes).map(walk).join("");
+    }
+
     // Only show "+ Write Article" when logged in as admin
     if (isAdmin) {
       document.getElementById("headerActions").innerHTML =
@@ -142,13 +196,13 @@
           return;
         }
         app.innerHTML = publishedArticles.map(a => `
-          <div class="card" onclick="openArticle('${a.slug}')">
+          <div class="card" onclick="openArticle('${escapeHtml(a.slug)}')">
             <div class="card-header">
-              <div class="date">${a.date || ""}</div>
+              <div class="date">${escapeHtml(a.date || "")}</div>
               ${isAdmin ? `<a class="edit-btn" href="admin.html?edit=${encodeURIComponent(a.slug)}" onclick="event.stopPropagation()">Edit / Delete</a>` : ""}
             </div>
-            <h2>${a.title}</h2>
-            <p class="summary">${a.summary || ""}</p>
+            <h2>${escapeHtml(a.title)}</h2>
+            <p class="summary">${escapeHtml(a.summary || "")}</p>
           </div>
         `).join("");
       } catch (e) {
@@ -166,12 +220,15 @@
           return;
         }
         const content = (article.blocks || []).map(b => {
-          if (b.type === "h1") return `<h1>${b.content}</h1>`;
-          if (b.type === "h2") return `<h2>${b.content}</h2>`;
-          if (b.type === "p") return `<p>${b.content}</p>`;
-          if (b.type === "quote") return `<blockquote>${b.content}</blockquote>`;
+          if (b.type === "h1") return `<h1>${sanitizeInlineHtml(b.content)}</h1>`;
+          if (b.type === "h2") return `<h2>${sanitizeInlineHtml(b.content)}</h2>`;
+          if (b.type === "p") return `<p>${sanitizeInlineHtml(b.content)}</p>`;
+          if (b.type === "quote") return `<blockquote>${sanitizeInlineHtml(b.content)}</blockquote>`;
           if (b.type === "divider") return `<hr />`;
-          if (b.type === "image") return `<img src="${b.content}" alt="Article image" />`;
+          if (b.type === "image") {
+            const safeImg = normalizeSafeUrl(b.content);
+            return safeImg ? `<img src="${escapeHtml(safeImg)}" alt="Article image" />` : "";
+          }
           return "";
         }).join("");
         app.innerHTML = `
@@ -180,7 +237,7 @@
               <button class="back-btn" onclick="showList()">← All Articles</button>
               ${isAdmin ? `<a class="edit-btn" href="admin.html?edit=${encodeURIComponent(slug)}">Edit / Delete</a>` : ""}
             </div>
-            <div class="date" style="margin-bottom:0.5rem;">${article.date || ""}</div>
+            <div class="date" style="margin-bottom:0.5rem;">${escapeHtml(article.date || "")}</div>
             ${content}
           </div>
         `;
