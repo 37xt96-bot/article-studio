@@ -4,7 +4,7 @@ export async function onRequestPost(context) {
 
   try {
     const body = await request.json();
-    const { action, password, slug, title, date, summary, blocks } = body;
+    const { action, password, slug, title, date, summary, blocks, status } = body;
 
     if (!env.PUBLISH_PASSWORD || !env.GITHUB_TOKEN) {
       return new Response(
@@ -137,13 +137,16 @@ export async function onRequestPost(context) {
       );
     }
 
-    // Handle PUBLISH / UPDATE action
+    // Handle PUBLISH / DRAFT SAVE action
     if (!slug || !title || !Array.isArray(blocks)) {
       return new Response(
         JSON.stringify({ error: "Invalid article data." }),
         { status: 400, headers: jsonHeaders }
       );
     }
+
+    const articleStatus = status === "draft" ? "draft" : "published";
+    const isDraft = articleStatus === "draft";
 
     // 1. Save article JSON
     const articlePath = `articles/${slug}.json`;
@@ -159,8 +162,10 @@ export async function onRequestPost(context) {
         method: "PUT",
         headers: ghHeaders,
         body: JSON.stringify({
-          message: `Publish article: ${title}`,
-          content: toBase64(JSON.stringify({ title, date, summary, blocks }, null, 2)),
+          message: `${isDraft ? "Save draft" : "Publish article"}: ${title}`,
+          content: toBase64(
+            JSON.stringify({ title, date, summary, status: articleStatus, blocks }, null, 2)
+          ),
           sha: articleSha
         })
       }
@@ -188,7 +193,7 @@ export async function onRequestPost(context) {
       indexList = JSON.parse(fromBase64(indexJson.content));
     }
     indexList = indexList.filter((item) => item.slug !== slug);
-    indexList.unshift({ slug, title, date, summary });
+    indexList.unshift({ slug, title, date, summary, status: articleStatus });
 
     const indexPut = await fetch(
       `https://api.github.com/repos/${OWNER}/${REPO}/contents/${indexPath}`,
@@ -196,7 +201,7 @@ export async function onRequestPost(context) {
         method: "PUT",
         headers: ghHeaders,
         body: JSON.stringify({
-          message: `Update articles index for: ${title}`,
+          message: `Update articles index for${isDraft ? " draft" : ""}: ${title}`,
           content: toBase64(JSON.stringify(indexList, null, 2)),
           sha: indexSha
         })
@@ -212,7 +217,7 @@ export async function onRequestPost(context) {
     }
 
     return new Response(
-      JSON.stringify({ success: true, slug, title }),
+      JSON.stringify({ success: true, slug, title, status: articleStatus }),
       { status: 200, headers: jsonHeaders }
     );
   } catch (err) {

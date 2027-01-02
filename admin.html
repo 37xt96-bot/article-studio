@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Article Studio — Admin</title>
+  <title>Open Hello Door — Admin</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      background: #f4f6f9;
-      color: #1a1a1a;
+      background: #f1f5f9;
+      color: #0f172a;
       display: flex;
       flex-direction: column;
       min-height: 100vh;
@@ -73,13 +73,12 @@
       top: 0;
       z-index: 20;
     }
-    .brand { font-weight: 700; font-size: 1rem; text-decoration: none; color: #0f172a; }
-    .toolbar-actions { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+    .brand { font-weight: 700; font-size: 1rem; color: #0f172a; text-decoration: none; }
+    .toolbar-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
     button {
+      padding: 0.45rem 0.85rem;
       border: 1px solid #cbd5e1;
       background: #ffffff;
-      color: #1e293b;
-      padding: 0.45rem 0.75rem;
       border-radius: 6px;
       font-size: 0.85rem;
       cursor: pointer;
@@ -137,7 +136,7 @@
       display: flex;
       flex-direction: column;
       gap: 0.35rem;
-      max-height: 180px;
+      max-height: 160px;
       overflow-y: auto;
     }
     .article-item {
@@ -151,6 +150,10 @@
       background: #f8fafc;
       gap: 0.4rem;
     }
+    .article-item.draft-item {
+      background: #fefce8;
+      border-color: #fde68a;
+    }
     .article-item-title {
       overflow: hidden;
       text-overflow: ellipsis;
@@ -160,6 +163,16 @@
       color: #2563eb;
     }
     .article-item-title:hover { text-decoration: underline; }
+    .draft-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #a16207;
+      background: #fef08a;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
     main {
       flex: 1;
       padding: 1.5rem;
@@ -170,11 +183,11 @@
     .canvas {
       background: #ffffff;
       width: 100%;
-      max-width: 760px;
-      min-height: 420px;
-      padding: 2rem;
+      max-width: 720px;
+      min-height: 500px;
       border-radius: 10px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+      padding: 2rem;
       transition: max-width 0.25s ease;
     }
     .canvas.mobile { max-width: 390px; padding: 1.25rem; }
@@ -219,20 +232,21 @@
     .block {
       position: relative;
       padding: 0.5rem 0.6rem;
-      margin-bottom: 0.85rem;
-      border: 1px dashed transparent;
+      margin-bottom: 0.75rem;
+      border: 1px solid transparent;
       border-radius: 6px;
     }
     .block:hover, .block:focus-within {
-      border-color: #cbd5e1;
+      border-color: #93c5fd;
       background: #f8fafc;
     }
     .block-controls {
+      position: absolute;
+      top: -12px;
+      right: 6px;
       display: flex;
-      justify-content: flex-end;
       gap: 4px;
-      margin-bottom: 0.25rem;
-      opacity: 0.35;
+      opacity: 0;
       transition: opacity 0.15s ease;
     }
     .block:hover .block-controls,
@@ -254,7 +268,6 @@
       color: #475569;
       font-style: italic;
     }
-    hr { border: none; border-top: 1px solid #e2e8f0; margin: 1rem 0; }
     .img-block img { max-width: 100%; border-radius: 6px; display: block; }
     .status { font-size: 0.8rem; color: #475569; margin-top: 0.25rem; }
 
@@ -279,19 +292,20 @@
       <input type="password" id="loginPassword" placeholder="Password" onkeydown="if(event.key==='Enter') handleLogin()" />
       <button onclick="handleLogin()">Log In</button>
       <div class="login-error" id="loginError"></div>
-      <a class="back-link" href="index.html">← Back to Article Studio</a>
+      <a class="back-link" href="index.html">← Back to Open Hello Door</a>
     </div>
   </div>
 
   <!-- EDITOR APP (Shown only after login) -->
   <div id="editorApp">
     <header>
-      <a class="brand" href="index.html">← Article Studio</a>
+      <a class="brand" href="index.html">← Open Hello Door</a>
       <div class="toolbar-actions">
         <button class="desktop-only" onclick="setView('desktop')">Desktop</button>
         <button class="desktop-only" onclick="setView('mobile')">Mobile</button>
         <button id="previewBtn" onclick="togglePreview()">Preview</button>
         <button onclick="newArticle()">+ New</button>
+        <button onclick="saveArticle('draft')">Save Draft</button>
         <button onclick="publishToSite()" class="primary">Publish to Site</button>
         <button onclick="logout()">Log Out</button>
       </div>
@@ -314,7 +328,12 @@
         <button class="danger" onclick="deleteArticle()">Delete This Article</button>
         <div class="status" id="statusMsg">Logged in as Admin.</div>
 
-        <h3>Manage Articles</h3>
+        <h3>Drafts</h3>
+        <div class="article-list" id="draftList">
+          <div style="font-size:0.8rem; color:#64748b;">Loading...</div>
+        </div>
+
+        <h3>Published Articles</h3>
         <div class="article-list" id="articleList">
           <div style="font-size:0.8rem; color:#64748b;">Loading...</div>
         </div>
@@ -449,12 +468,13 @@
       blocks.forEach((block, i) => {
         const wrapper = document.createElement("div");
         wrapper.className = "block";
+
         const controls = document.createElement("div");
         controls.className = "block-controls";
         controls.innerHTML = `
-          <button onclick="moveBlock(${i}, -1)" title="Move up">↑</button>
-          <button onclick="moveBlock(${i}, 1)" title="Move down">↓</button>
-          <button onclick="deleteBlock(${i})" title="Delete">✕</button>
+          <button onclick="moveBlock(${i}, -1)" title="Move Up">↑</button>
+          <button onclick="moveBlock(${i}, 1)" title="Move Down">↓</button>
+          <button onclick="removeBlock(${i})" title="Delete">✕</button>
         `;
         wrapper.appendChild(controls);
 
@@ -508,24 +528,23 @@
       if (type === "image") {
         const url = prompt("Paste image URL:");
         if (!url) return;
-        content = url;
+        content = url.trim();
       }
       blocks.push({ type, content });
       save();
       render();
-      window.scrollTo({ top: document.getElementById("canvas").scrollHeight, behavior: "smooth" });
     }
 
-    function moveBlock(index, dir) {
-      const target = index + dir;
+    function moveBlock(i, dir) {
+      const target = i + dir;
       if (target < 0 || target >= blocks.length) return;
-      [blocks[index], blocks[target]] = [blocks[target], blocks[index]];
+      [blocks[i], blocks[target]] = [blocks[target], blocks[i]];
       save();
       render();
     }
 
-    function deleteBlock(index) {
-      blocks.splice(index, 1);
+    function removeBlock(i) {
+      blocks.splice(i, 1);
       save();
       render();
     }
@@ -537,21 +556,37 @@
     }
 
     async function loadArticleList() {
+      const draftListEl = document.getElementById("draftList");
       const listEl = document.getElementById("articleList");
       try {
         const res = await fetch(`articles/index.json?t=${Date.now()}`);
         if (!res.ok) throw new Error("No index");
         const articles = await res.json();
-        if (!articles.length) {
-          listEl.innerHTML = `<div style="font-size:0.8rem; color:#64748b;">No published articles.</div>`;
-          return;
+        const drafts = articles.filter(a => a.status === "draft");
+        const published = articles.filter(a => a.status !== "draft");
+
+        if (!drafts.length) {
+          draftListEl.innerHTML = `<div style="font-size:0.8rem; color:#64748b;">No drafts saved.</div>`;
+        } else {
+          draftListEl.innerHTML = drafts.map(a => `
+            <div class="article-item draft-item">
+              <span class="article-item-title" onclick="loadArticleForEdit('${a.slug}')" title="Edit draft: ${escapeHtml(a.title)}">${escapeHtml(a.title)}</span>
+              <span class="draft-badge">Draft</span>
+            </div>
+          `).join("");
         }
-        listEl.innerHTML = articles.map(a => `
-          <div class="article-item">
-            <span class="article-item-title" onclick="loadArticleForEdit('${a.slug}')" title="Edit ${escapeHtml(a.title)}">${escapeHtml(a.title)}</span>
-          </div>
-        `).join("");
+
+        if (!published.length) {
+          listEl.innerHTML = `<div style="font-size:0.8rem; color:#64748b;">No published articles.</div>`;
+        } else {
+          listEl.innerHTML = published.map(a => `
+            <div class="article-item">
+              <span class="article-item-title" onclick="loadArticleForEdit('${a.slug}')" title="Edit ${escapeHtml(a.title)}">${escapeHtml(a.title)}</span>
+            </div>
+          `).join("");
+        }
       } catch (e) {
+        draftListEl.innerHTML = `<div style="font-size:0.8rem; color:#64748b;">No drafts saved.</div>`;
         listEl.innerHTML = `<div style="font-size:0.8rem; color:#64748b;">No published articles.</div>`;
       }
     }
@@ -567,16 +602,17 @@
         document.getElementById("slugInput").value = slug;
         save();
         render();
-        status.textContent = `Editing: ${slug}`;
+        status.textContent = data.status === "draft" ? `Editing draft: ${slug}` : `Editing published: ${slug}`;
       } catch (e) {
         status.textContent = "Could not load article: " + e.message;
       }
     }
 
-    async function publishToSite() {
+    async function saveArticle(targetStatus) {
       const password = getAdminPassword();
       const slugInput = document.getElementById("slugInput").value.trim();
       const status = document.getElementById("statusMsg");
+      const isDraft = targetStatus === "draft";
 
       const titleBlock = blocks.find(b => b.type === "h1");
       const title = (titleBlock && titleBlock.content.trim()) ? titleBlock.content.trim() : "Untitled Article";
@@ -585,26 +621,40 @@
       const slug = (slugInput || title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
       const date = new Date().toISOString().slice(0, 10);
 
-      status.textContent = "Publishing...";
-
+      status.textContent = isDraft ? "Saving draft..." : "Publishing...";
       try {
         const res = await fetch("/api/publish", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "publish", password, slug, title, date, summary, blocks })
+          body: JSON.stringify({
+            action: "publish",
+            status: targetStatus,
+            password,
+            slug,
+            title,
+            date,
+            summary,
+            blocks
+          })
         });
         const data = await res.json();
         if (!res.ok) {
           if (res.status === 401) { logout(); return; }
-          status.textContent = "Publish failed: " + (data.error || res.statusText);
+          status.textContent = `${isDraft ? "Save draft" : "Publish"} failed: ` + (data.error || res.statusText);
           return;
         }
         document.getElementById("slugInput").value = slug;
-        status.textContent = "Published! Site updates in ~30 seconds.";
+        status.textContent = isDraft
+          ? "Draft saved! Site updates in ~30 seconds."
+          : "Published! Site updates in ~30 seconds.";
         setTimeout(loadArticleList, 5000);
       } catch (e) {
-        status.textContent = "Publish failed: " + e.message;
+        status.textContent = `${isDraft ? "Save draft" : "Publish"} failed: ` + e.message;
       }
+    }
+
+    function publishToSite() {
+      return saveArticle("published");
     }
 
     async function deleteArticle() {
@@ -621,7 +671,6 @@
       }
 
       status.textContent = "Deleting...";
-
       try {
         const res = await fetch("/api/publish", {
           method: "POST",

@@ -11,7 +11,7 @@
       font-family: system-ui, -apple-system, sans-serif;
       background: #f8fafc;
       color: #0f172a;
-      line-height: 1.7;
+      line-height: 1.6;
     }
     header {
       background: #ffffff;
@@ -136,11 +136,12 @@
         const res = await fetch(`articles/index.json?t=${Date.now()}`);
         if (!res.ok) throw new Error("No index found");
         const articles = await res.json();
-        if (!articles.length) {
+        const publishedArticles = articles.filter(a => a.status !== "draft");
+        if (!publishedArticles.length) {
           app.innerHTML = `<p class="empty">No articles published yet.</p>`;
           return;
         }
-        app.innerHTML = articles.map(a => `
+        app.innerHTML = publishedArticles.map(a => `
           <div class="card" onclick="openArticle('${a.slug}')">
             <div class="card-header">
               <div class="date">${a.date || ""}</div>
@@ -160,6 +161,10 @@
         const res = await fetch(`articles/${slug}.json?t=${Date.now()}`);
         if (!res.ok) throw new Error("Article not found");
         const article = await res.json();
+        if (article.status === "draft" && !isAdmin) {
+          app.innerHTML = `<p class="empty">Could not load this article.</p>`;
+          return;
+        }
         const content = (article.blocks || []).map(b => {
           if (b.type === "h1") return `<h1>${b.content}</h1>`;
           if (b.type === "h2") return `<h2>${b.content}</h2>`;
