@@ -233,6 +233,7 @@
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
       padding: 2rem;
       transition: max-width 0.25s ease;
+      cursor: text;
     }
     .canvas.mobile { max-width: 390px; padding: 1.25rem; }
 
@@ -298,12 +299,21 @@
     .block:hover .block-controls,
     .block:focus-within .block-controls { opacity: 1; }
     .block-controls button { padding: 3px 8px; font-size: 0.75rem; background: #ffffff; }
-    [contenteditable="true"] { outline: none; min-height: 1.5em; word-break: break-word; }
+    [contenteditable="true"] {
+      outline: none;
+      min-height: 1.5em;
+      word-break: break-word;
+      position: relative;
+    }
     [contenteditable="true"] a { color: #2563eb; text-decoration: underline; }
-    [contenteditable="true"]:empty::before {
+    [contenteditable="true"]:empty::before,
+    [contenteditable="true"].is-empty::before {
       content: attr(data-placeholder);
       color: #94a3b8;
       pointer-events: none;
+      position: absolute;
+      left: 0;
+      top: 0;
     }
     h1[contenteditable] { font-size: 1.8rem; margin: 0; line-height: 1.25; }
     h2[contenteditable] { font-size: 1.3rem; margin: 0; line-height: 1.35; }
@@ -324,7 +334,7 @@
       .block-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
       .add-btn { text-align: center; }
       main { padding: 0.75rem; }
-      .canvas { padding: 1.25rem; min-height: 300px; }
+      .canvas { padding: 1.25rem; min-height: 360px; }
       .block-controls { opacity: 0.85; }
       .desktop-only { display: none; }
     }
@@ -419,7 +429,17 @@
       { type: "p", content: "" }
     ];
 
-    let blocks = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultBlocks;
+    function loadInitialBlocks() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      } catch (e) {}
+      return defaultBlocks.map(b => ({ ...b }));
+    }
+
+    let blocks = loadInitialBlocks();
     let isPreviewOpen = false;
     let currentViewMode = "desktop";
 
@@ -565,15 +585,59 @@
       return el ? el.closest('[contenteditable="true"]') : null;
     }
 
+    function updateEmptyClass(editableEl) {
+      if (!editableEl) return;
+      const isEmpty = editableEl.textContent.trim() === "" && !editableEl.querySelector("a");
+      editableEl.classList.toggle("is-empty", isEmpty);
+    }
+
     function syncBlockFromElement(editableEl) {
       if (!editableEl || editableEl.dataset.index === undefined) return;
       const idx = Number(editableEl.dataset.index);
       if (Number.isNaN(idx) || !blocks[idx]) return;
       const cleaned = sanitizeInlineHtml(editableEl.innerHTML);
-      blocks[idx].content = editableEl.textContent.trim() === "" && !editableEl.querySelector("a") ? "" : cleaned;
+      const isEmpty = editableEl.textContent.trim() === "" && !editableEl.querySelector("a");
+      blocks[idx].content = isEmpty ? "" : cleaned;
+      editableEl.classList.toggle("is-empty", isEmpty);
       save();
       renderPreview();
     }
+
+    function placeCursorAtEnd(el) {
+      if (!el) return;
+      el.focus();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+      const sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
+
+    function focusEditableByIndex(index) {
+      const el = document.querySelector(`[contenteditable="true"][data-index="${index}"]`);
+      if (el) placeCursorAtEnd(el);
+    }
+
+    function isEditableBlockType(type) {
+      return type === "h1" || type === "h2" || type === "p" || type === "quote";
+    }
+
+    function handleCanvasClick(e) {
+      if (e.target !== e.currentTarget) return;
+      if (blocks.length === 0 || !isEditableBlockType(blocks[blocks.length - 1].type)) {
+        blocks.push({ type: "p", content: "" });
+        save();
+        render();
+        focusEditableByIndex(blocks.length - 1);
+        return;
+      }
+      focusEditableByIndex(blocks.length - 1);
+    }
+
+    document.getElementById("canvas").addEventListener("click", handleCanvasClick);
 
     function addLink() {
       const sel = window.getSelection();
@@ -668,9 +732,27 @@
       return "";
     }
 
+    function bindHeadingEnterKey(el, index) {
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const nextIdx = index + 1;
+          if (!blocks[nextIdx] || !isEditableBlockType(blocks[nextIdx].type)) {
+            blocks.splice(nextIdx, 0, { type: "p", content: "" });
+            save();
+            render();
+          }
+          focusEditableByIndex(nextIdx);
+        }
+      });
+    }
+
     function render() {
       const canvas = document.getElementById("canvas");
       canvas.innerHTML = "";
+      if (blocks.length === 0) {
+        blocks = defaultBlocks.map(b => ({ ...b }));
+      }
       blocks.forEach((block, i) => {
         const wrapper = document.createElement("div");
         wrapper.className = "block";
@@ -691,13 +773,18 @@
           el.dataset.index = String(i);
           el.dataset.placeholder = getPlaceholder(block.type);
           el.innerHTML = sanitizeInlineHtml(block.content);
+          updateEmptyClass(el);
           el.oninput = () => syncBlockFromElement(el);
+          if (block.type === "h1" || block.type === "h2") {
+            bindHeadingEnterKey(el, i);
+          }
         } else if (block.type === "quote") {
           el = document.createElement("blockquote");
           el.contentEditable = "true";
           el.dataset.index = String(i);
           el.dataset.placeholder = getPlaceholder(block.type);
           el.innerHTML = sanitizeInlineHtml(block.content);
+          updateEmptyClass(el);
           el.oninput = () => syncBlockFromElement(el);
         } else if (block.type === "divider") {
           el = document.createElement("hr");
@@ -713,14 +800,12 @@
     }
 
     function newArticle() {
-      blocks = [
-        { type: "h1", content: "" },
-        { type: "p", content: "" }
-      ];
+      blocks = defaultBlocks.map(b => ({ ...b }));
       document.getElementById("slugInput").value = "";
       document.getElementById("statusMsg").textContent = "Started new article.";
       save();
       render();
+      focusEditableByIndex(0);
     }
 
     function addBlock(type) {
@@ -733,6 +818,9 @@
       blocks.push({ type, content });
       save();
       render();
+      if (isEditableBlockType(type)) {
+        focusEditableByIndex(blocks.length - 1);
+      }
     }
 
     function moveBlock(i, dir) {
@@ -745,6 +833,9 @@
 
     function removeBlock(i) {
       blocks.splice(i, 1);
+      if (blocks.length === 0) {
+        blocks = defaultBlocks.map(b => ({ ...b }));
+      }
       save();
       render();
     }
@@ -798,7 +889,7 @@
         const res = await fetch(`articles/${slug}.json?t=${Date.now()}`);
         if (!res.ok) throw new Error("Article not found");
         const data = await res.json();
-        blocks = Array.isArray(data.blocks) ? data.blocks : defaultBlocks;
+        blocks = Array.isArray(data.blocks) && data.blocks.length > 0 ? data.blocks : defaultBlocks.map(b => ({ ...b }));
         document.getElementById("slugInput").value = slug;
         save();
         render();
