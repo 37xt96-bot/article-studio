@@ -34,15 +34,37 @@
     }
     .login-card h1 { margin: 0 0 0.5rem 0; font-size: 1.4rem; color: #0f172a; }
     .login-card p { margin: 0 0 1.25rem 0; font-size: 0.9rem; color: #64748b; }
+    .password-field {
+      position: relative;
+      margin-bottom: 0.75rem;
+    }
     .login-card input {
       width: 100%;
-      padding: 0.65rem 0.75rem;
+      padding: 0.65rem 3.5rem 0.65rem 0.75rem;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       font-size: 0.95rem;
-      margin-bottom: 0.75rem;
     }
-    .login-card button {
+    .login-card input.error {
+      border-color: #dc2626;
+      background: #fef2f2;
+    }
+    .toggle-pw {
+      position: absolute;
+      right: 0.45rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: auto;
+      padding: 0.25rem 0.45rem;
+      background: transparent;
+      color: #475569;
+      border: none;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .toggle-pw:hover { background: transparent; color: #0f172a; }
+    .login-submit {
       width: 100%;
       padding: 0.65rem;
       background: #2563eb;
@@ -53,8 +75,30 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .login-card button:hover { background: #1d4ed8; }
-    .login-error { color: #dc2626; font-size: 0.85rem; margin-top: 0.75rem; min-height: 1.2em; }
+    .login-submit:hover { background: #1d4ed8; }
+    .login-error {
+      display: none;
+      margin-top: 0.85rem;
+      padding: 0.65rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-align: left;
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+    }
+    .login-error.info {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #93c5fd;
+    }
+    .login-hint {
+      margin-top: 0.85rem;
+      font-size: 0.78rem;
+      color: #64748b;
+      line-height: 1.4;
+    }
     .back-link { display: inline-block; margin-top: 1rem; font-size: 0.85rem; color: #64748b; text-decoration: none; }
     .back-link:hover { color: #2563eb; }
 
@@ -292,9 +336,21 @@
     <div class="login-card">
       <h1>Admin Login</h1>
       <p>Enter your password to write, edit, or delete articles.</p>
-      <input type="password" id="loginPassword" placeholder="Password" onkeydown="if(event.key==='Enter') handleLogin()" />
-      <button onclick="handleLogin()">Log In</button>
-      <div class="login-error" id="loginError"></div>
+      <div class="password-field">
+        <input
+          type="password"
+          id="loginPassword"
+          placeholder="Password"
+          oninput="clearLoginError()"
+          onkeydown="if(event.key==='Enter') handleLogin()"
+        />
+        <button type="button" class="toggle-pw" id="togglePwBtn" onclick="togglePasswordVisibility()">Show</button>
+      </div>
+      <button class="login-submit" onclick="handleLogin()">Log In</button>
+      <div class="login-error" id="loginError" role="alert"></div>
+      <div class="login-hint">
+        Forgot your password? Reset <strong>PUBLISH_PASSWORD</strong> in Cloudflare Pages (Settings → Variables and Secrets), then retry deployment.
+      </div>
       <a class="back-link" href="index.html">← Back to Open Hello Door</a>
     </div>
   </div>
@@ -371,14 +427,41 @@
       return localStorage.getItem(AUTH_KEY) || "";
     }
 
-    async function handleLogin() {
-      const pw = document.getElementById("loginPassword").value.trim();
+    function showLoginMessage(message, isInfo = false) {
       const errEl = document.getElementById("loginError");
+      const pwInput = document.getElementById("loginPassword");
+      errEl.textContent = message;
+      errEl.classList.toggle("info", isInfo);
+      errEl.style.display = "block";
+      pwInput.classList.toggle("error", !isInfo);
+    }
+
+    function clearLoginError() {
+      const errEl = document.getElementById("loginError");
+      const pwInput = document.getElementById("loginPassword");
+      errEl.style.display = "none";
+      errEl.textContent = "";
+      pwInput.classList.remove("error");
+    }
+
+    function togglePasswordVisibility() {
+      const pwInput = document.getElementById("loginPassword");
+      const btn = document.getElementById("togglePwBtn");
+      const isHidden = pwInput.type === "password";
+      pwInput.type = isHidden ? "text" : "password";
+      btn.textContent = isHidden ? "Hide" : "Show";
+      pwInput.focus();
+    }
+
+    async function handleLogin() {
+      const pwInput = document.getElementById("loginPassword");
+      const pw = pwInput.value.trim();
       if (!pw) {
-        errEl.textContent = "Please enter your password.";
+        showLoginMessage("Please enter your password before clicking Log In.");
+        pwInput.focus();
         return;
       }
-      errEl.textContent = "Checking...";
+      showLoginMessage("Checking password...", true);
       try {
         const res = await fetch("/api/publish", {
           method: "POST",
@@ -387,13 +470,16 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          errEl.textContent = data.error || "Incorrect password.";
+          showLoginMessage(data.error || "Incorrect password. Please try again.");
+          pwInput.focus();
+          pwInput.select();
           return;
         }
+        clearLoginError();
         localStorage.setItem(AUTH_KEY, pw);
         showEditor();
       } catch (e) {
-        errEl.textContent = "Login failed: " + e.message;
+        showLoginMessage("Login failed: " + e.message);
       }
     }
 
@@ -764,7 +850,7 @@
           : "Published! Site updates in ~30 seconds.";
         setTimeout(loadArticleList, 5000);
       } catch (e) {
-        status.textContent = `${isDraft ? "Save draft" : "Publish"} failed: " + e.message;
+        status.textContent = `${isDraft ? "Save draft" : "Publish"} failed: ` + e.message;
       }
     }
 
